@@ -1,0 +1,71 @@
+import { describe, expect, it } from 'vitest';
+import { graphemeLength, splitSubtitle } from '../src/subtitles';
+
+const seg = new Intl.Segmenter('th', { granularity: 'grapheme' });
+const count = (s: string) => [...seg.segment(s)].length;
+
+describe('splitSubtitle', () => {
+  it('short line → one page, one line, 0..durationMs', () => {
+    expect(splitSubtitle('สวัสดี', 1500)).toEqual([{ lines: ['สวัสดี'], startMs: 0, endMs: 1500 }]);
+  });
+
+  it('returns [] for empty or whitespace-only text', () => {
+    expect(splitSubtitle('', 1000)).toEqual([]);
+    expect(splitSubtitle('  \n ', 1000)).toEqual([]);
+  });
+
+  it('respects line and page limits and loses no text', () => {
+    const input = 'วันนี้ฉันจะซื้อทะเลสาบทั้งทะเลสาบเลยนะรู้ไหม';
+    const pages = splitSubtitle(input, 6000);
+    expect(pages.length).toBeGreaterThan(0);
+    for (const p of pages) {
+      expect(p.lines.length).toBeLessThanOrEqual(2);
+      for (const l of p.lines) expect(graphemeLength(l)).toBeLessThanOrEqual(18);
+    }
+    expect(pages.map((p) => p.lines.join('')).join('')).toBe(input);
+  });
+
+  it('never splits a grapheme with stacked marks', () => {
+    const input = 'กี๊'.repeat(30);
+    const pages = splitSubtitle(input, 4000);
+    const lines = pages.flatMap((p) => p.lines);
+    expect(lines.length).toBeGreaterThan(1);
+    for (const l of lines) {
+      expect(graphemeLength(l)).toBe(count(l));
+      expect(graphemeLength(l)).toBeLessThanOrEqual(18);
+      expect(/^\p{M}/u.test(l)).toBe(false);
+    }
+    expect(lines.join('')).toBe(input);
+  });
+
+  it('keeps emoji intact in mixed text', () => {
+    const pages = splitSubtitle('โอเค OK 555 🤣🤣', 2000);
+    const lines = pages.flatMap((p) => p.lines);
+    expect(lines.join(' ')).toContain('🤣🤣');
+    expect(lines.join('').replace(/\s/g, '')).toBe('โอเคOK555🤣🤣');
+  });
+
+  it('trims line edges but keeps inner whitespace', () => {
+    const lines = splitSubtitle('  OK 555  ', 1000).flatMap((p) => p.lines);
+    expect(lines).toEqual(['OK 555']);
+  });
+
+  it('page times are contiguous and proportional', () => {
+    const input = 'วันนี้ฉันจะซื้อทะเลสาบทั้งทะเลสาบเลยนะรู้ไหม';
+    const pages = splitSubtitle(input, 6001, { maxLines: 1 });
+    expect(pages.length).toBeGreaterThan(1);
+    expect(pages[0].startMs).toBe(0);
+    for (let i = 1; i < pages.length; i++) expect(pages[i].startMs).toBe(pages[i - 1].endMs);
+    expect(pages[pages.length - 1].endMs).toBe(6001);
+    const total = pages.reduce((n, p) => n + graphemeLength(p.lines.join('')), 0);
+    for (const p of pages.slice(0, -1)) {
+      const expected = (6001 * graphemeLength(p.lines.join(''))) / total;
+      expect(Math.abs(p.endMs - p.startMs - expected)).toBeLessThanOrEqual(1.5);
+    }
+  });
+
+  it('honours custom options', () => {
+    const pages = splitSubtitle('abcdefghij', 1000, { maxCharsPerLine: 4, maxLines: 1 });
+    expect(pages.map((p) => p.lines)).toEqual([['abcd'], ['efgh'], ['ij']]);
+  });
+});
