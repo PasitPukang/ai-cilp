@@ -77,3 +77,14 @@ describe('library barrel', () => {
     expect(css).toEqual([]);
   });
 });
+
+describe('package exports', () => {
+  it('exposes ./fonts pointing at an existing file', async () => {
+    const { readFileSync, existsSync } = await import('node:fs');
+    const path = await import('node:path');
+    const root = path.resolve(__dirname, '..');
+    const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+    expect(pkg.exports['./fonts']).toBe('./src/fonts.ts');
+    expect(existsSync(path.join(root, pkg.exports['./fonts']))).toBe(true);
+  });
+});
