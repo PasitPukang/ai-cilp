@@ -4,9 +4,11 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@clip/core": "*"
+    "@clip/core": "*",
+    "better-sqlite3": "^13.2.0"
   },
   "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.0.0"
   }
 }
