@@ -68,4 +68,25 @@ describe('splitSubtitle', () => {
     const pages = splitSubtitle('abcdefghij', 1000, { maxCharsPerLine: 4, maxLines: 1 });
     expect(pages.map((p) => p.lines)).toEqual([['abcd'], ['efgh'], ['ij']]);
   });
+
+  it('ignores zero-width separators so they never use budget or sit at line edges', () => {
+    const zw = /[\u200B\u200C\u200D\uFEFF]/;
+    const input = 'วันนี้\u200Bฉันจะ\u200Bซื้อทะเลสาบ\u200Bทั้งทะเลสาบ\u200Cเลยนะ\uFEFFรู้ไหม\u200B';
+    const pages = splitSubtitle(input, 6000);
+    const lines = pages.flatMap((p) => p.lines);
+    for (const l of lines) {
+      expect(zw.test(l)).toBe(false);
+      expect(graphemeLength(l)).toBeLessThanOrEqual(18);
+    }
+    expect(lines.join('')).toBe(input.replace(/[\u200B\u200C\uFEFF]/g, ''));
+    // budget: stripped text of 31+ graphemes must fill first line to near the limit
+    expect(graphemeLength(lines[0])).toBeGreaterThanOrEqual(14);
+  });
+
+  it('keeps ZWJ emoji sequences intact', () => {
+    const family = '\u{1F468}\u200D\u{1F469}\u200D\u{1F467}';
+    const lines = splitSubtitle(`โอเค ${family}`, 1000).flatMap((p) => p.lines);
+    expect(lines.join(' ')).toContain(family);
+    expect(splitSubtitle('\u200B\u200B', 1000)).toEqual([]);
+  });
 });

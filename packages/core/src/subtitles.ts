@@ -13,6 +13,10 @@ export function graphemeLength(s: string): number {
   return n;
 }
 
+// Zero-width separators carry no glyph but count as graphemes. Drop them, keeping
+// ZWJ only when it joins an emoji sequence.
+const INVISIBLE = /[\u200B\u200C\uFEFF]|(?<![\p{Extended_Pictographic}\uFE0F\u{1F3FB}-\u{1F3FF}])\u200D/gu;
+
 function packLines(text: string, max: number): string[] {
   const lines: string[] = [];
   let current = '';
@@ -53,7 +57,7 @@ export function splitSubtitle(text: string, durationMs: number, opts: SubtitleOp
   const max = Math.max(1, Math.floor(opts.maxCharsPerLine ?? 18));
   const maxLines = Math.max(1, Math.floor(opts.maxLines ?? 2));
 
-  const lines = packLines(text, max);
+  const lines = packLines(text.replace(INVISIBLE, ''), max);
   if (lines.length === 0) return [];
 
   const groups: string[][] = [];
