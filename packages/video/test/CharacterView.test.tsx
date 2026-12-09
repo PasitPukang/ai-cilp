@@ -21,8 +21,13 @@ describe('CharacterView', () => {
   it('mirrors for facing left, swaps eyes for blink lines, clamps mouth', () => {
     expect(render({ facing: 'right' })).not.toContain('scale(-1 1)');
     expect(render({ facing: 'left' })).toContain('scale(-1 1)');
-    expect(render({ blinking: true })).toContain('<line');
-    expect(render({ blinking: false })).not.toContain('<line x1="-56"');
+    const blink = render({ blinking: true });
+    expect(blink).toContain('<line x1="-56" y1="0" x2="-24" y2="0"');
+    expect(blink).toContain('<line x1="24" y1="0" x2="56" y2="0"');
+    expect(blink).not.toContain(rig.face.eyes.normal);
+    const open = render({ blinking: false });
+    expect(open).toContain(rig.face.eyes.normal);
+    expect(open).not.toContain('<line x1="-56"');
     expect(render({ mouth: 99 })).toContain(rig.face.mouths[5]);
     expect(render({ mouth: -3 })).toContain(rig.face.mouths[0]);
   });
