@@ -139,6 +139,7 @@ Settings    = { episodesPerDay: number /*default 2*/; llmProvider: 'claude-cli'|
                 renderSafeMode: boolean /*true*/; renderAfterHour: number | null /*null*/ }
 ```
 
+- [ ] **Step 0: Remotion license gate** — read https://www.remotion.dev/license. If an individual creator monetizing videos needs a paid license, stop and report to gg before writing any code (the renderer choice depends on it). Record the finding in the commit body of Task 1.
 - [ ] **Step 1: Write failing tests** `packages/core/test/schemas.test.ts`
   - `ScriptSchema accepts a minimal valid script` (1 shot, 1 line, enums from registries).
   - `ScriptSchema rejects unknown expression 'furious'`.
@@ -594,7 +595,7 @@ Algorithm: segment words with `new Intl.Segmenter('th', { granularity: 'word' })
 - `start.bat`: `npm start` (server serves built web on `http://127.0.0.1:5170`) and opens the browser. Optional autostart is Phase 2.
 - README (Thai): install steps, getting an Azure Speech free (F0) key and region, logging in to Claude Code, daily workflow, where files are saved, how to resume a render.
 
-- [ ] **Step 1: Remotion license check** — read https://www.remotion.dev/license and record in README which license applies to an individual creator; if the terms require a paid license for this use, stop and report to gg before continuing.
+- [ ] **Step 1:** Copy the Remotion license finding from Task 1 into the README.
 - [ ] **Step 2:** Write the scripts and README.
 - [ ] **Step 3:** Run the full suite `npm test` → all PASS.
 - [ ] **Step 4: End-to-end (manual, with real keys)** — in the browser: generate one character from a Thai description, lock it; generate a background; draft one episode in `ซีรีส์ทดลอง`; edit a line and check `เสียงเก่า` appears and `▶ ฟัง` regenerates; render with safe mode; kill the server mid-render, restart, confirm it resumes from the next shot; open the MP4 and check 1080×1920, Thai subtitles ≤ 2 lines at the top, mouth moves with speech; tick the AI checklist and mark posted. Record results in `docs/superpowers/plans/2026-12-09-phase1-e2e.md`.
