@@ -82,10 +82,20 @@ export function createRenderQueue(deps: RenderQueueDeps) {
 
   async function tick() {
     if (!started || running) return;
-    const job = repos.renderJobs.nextRunnable(now());
-    if (!job) return schedule(pollMs);
-    await runJob(job.id, job.episodeId);
-    schedule(0);
+    let next = pollMs;
+    try {
+      const job = repos.renderJobs.nextRunnable(now());
+      if (job) {
+        await runJob(job.id, job.episodeId);
+        next = 0;
+      }
+    } catch (err) {
+      // Never let a repo error stop the queue: log it and poll again later.
+      console.error('render queue:', err);
+      next = pollMs;
+    } finally {
+      schedule(next);
+    }
   }
 
   return {

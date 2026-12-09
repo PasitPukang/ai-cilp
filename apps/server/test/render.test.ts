@@ -10,6 +10,7 @@ import {
   concatListFile,
   renderConcurrency,
   renderEpisode,
+  renderHash,
   scriptHash,
   type RenderDeps,
   type RenderMediaFn,
@@ -81,7 +82,7 @@ function setup(shotCount = 3) {
 
 type Rendered = { frameRange: [number, number]; outputLocation: string; concurrency: number; inputProps: EpisodeRenderProps };
 
-function fakes(opts: { failOnShot?: number } = {}) {
+function fakes(opts: { failOnShot?: number; failAfterWriteOnShot?: number; concatFails?: boolean } = {}) {
   const rendered: Rendered[] = [];
   const renderMedia: RenderMediaFn = vi.fn(async (o) => {
     calls.push('render');
@@ -90,12 +91,14 @@ function fakes(opts: { failOnShot?: number } = {}) {
     if (opts.failOnShot === shot) throw new Error('power loss');
     o.onProgress({ progress: 0.5 });
     fs.writeFileSync(o.outputLocation, `video ${o.frameRange.join('-')}`);
+    if (opts.failAfterWriteOnShot === shot) throw new Error('power loss after write');
   });
   const selectComposition = vi.fn(async (o: { id: string; serveUrl: string }) => {
     calls.push('select');
     return { id: o.id, width: 1080, height: 1920, fps: 30, durationInFrames: 10 } as never;
   });
   const concat = vi.fn(async (inputs: string[], output: string) => {
+    if (opts.concatFails) throw new Error('รวมไฟล์วิดีโอไม่สำเร็จ (ffmpeg 1): moov atom not found');
     fs.writeFileSync(output, inputs.join('\n'));
   });
   const deps: RenderDeps = {
@@ -148,7 +151,7 @@ describe('renderEpisode', () => {
     const out = await renderEpisode(episode.id, f.deps, (p) => progress.push(p));
 
     const saved = repos.episodes.get(episode.id)!;
-    const hash = scriptHash(saved.script);
+    const hash = renderHash(f.rendered[0].inputProps);
     const timeline = buildTimeline(saved.script, FPS);
     const shotDir = path.join(rendersDir, episode.id, hash);
 
@@ -158,7 +161,11 @@ describe('renderEpisode', () => {
     expect(f.rendered.map((r) => r.frameRange)).toEqual(
       timeline.shots.map((s) => [s.from, s.from + s.durationInFrames - 1]),
     );
-    expect(f.rendered.map((r) => r.outputLocation)).toEqual([0, 1, 2].map((i) => path.join(shotDir, `shot-${i}.mp4`)));
+    expect(f.rendered.map((r) => r.outputLocation)).toEqual([0, 1, 2].map((i) => path.join(shotDir, `shot-${i}.tmp.mp4`)));
+    for (const i of [0, 1, 2]) {
+      expect(fs.readFileSync(path.join(shotDir, `shot-${i}.mp4`), 'utf8')).toBe(`video ${f.rendered[i].frameRange.join('-')}`);
+      expect(fs.existsSync(path.join(shotDir, `shot-${i}.tmp.mp4`))).toBe(false);
+    }
     expect(f.rendered.every((r) => r.concurrency === 2)).toBe(true);
     const props = f.rendered[0].inputProps;
     expect(props.assetBaseUrl).toBe('http://localhost:5170');
@@ -184,14 +191,13 @@ describe('renderEpisode', () => {
     const { episode } = setup(3);
     const crashed = fakes({ failOnShot: 1 });
     await expect(renderEpisode(episode.id, crashed.deps)).rejects.toThrow('power loss');
-    const hash = scriptHash(repos.episodes.get(episode.id)!.script);
-    const shotDir = path.join(rendersDir, episode.id, hash);
+    const shotDir = path.join(rendersDir, episode.id, renderHash(crashed.rendered[0].inputProps));
     expect(fs.existsSync(path.join(shotDir, 'shot-0.done'))).toBe(true);
     expect(fs.existsSync(path.join(shotDir, 'shot-1.done'))).toBe(false);
 
     const f = fakes();
     await renderEpisode(episode.id, f.deps);
-    expect(f.rendered.map((r) => r.outputLocation)).toEqual([1, 2].map((i) => path.join(shotDir, `shot-${i}.mp4`)));
+    expect(f.rendered.map((r) => r.outputLocation)).toEqual([1, 2].map((i) => path.join(shotDir, `shot-${i}.tmp.mp4`)));
     expect(f.concat.mock.calls[0][0]).toEqual([0, 1, 2].map((i) => path.join(shotDir, `shot-${i}.mp4`)));
   });
 
@@ -209,9 +215,10 @@ describe('renderEpisode', () => {
 
   it('editing the script changes scriptHash so old shot files are not reused', async () => {
     const { episode } = setup(2);
-    await renderEpisode(episode.id, fakes().deps);
+    const first = fakes();
+    await renderEpisode(episode.id, first.deps);
     const before = repos.episodes.get(episode.id)!;
-    const oldHash = scriptHash(before.script);
+    const oldHash = renderHash(first.rendered[0].inputProps);
 
     const script = structuredClone(before.script);
     script.shots[1].lines[0].text = 'แก้บทแล้ว';
@@ -219,11 +226,89 @@ describe('renderEpisode', () => {
 
     const f = fakes();
     await renderEpisode(episode.id, f.deps);
-    const newHash = scriptHash(repos.episodes.get(episode.id)!.script);
+    const newHash = renderHash(f.rendered[0].inputProps);
     expect(newHash).not.toBe(oldHash);
     expect(f.rendered.map((r) => r.outputLocation)).toEqual(
-      [0, 1].map((i) => path.join(rendersDir, episode.id, newHash, `shot-${i}.mp4`)),
+      [0, 1].map((i) => path.join(rendersDir, episode.id, newHash, `shot-${i}.tmp.mp4`)),
     );
+  });
+
+  it('changing the series subtitle style re-renders every shot into a new folder', async () => {
+    const { episode, series } = setup(2);
+    const first = fakes();
+    await renderEpisode(episode.id, first.deps);
+    const oldHash = renderHash(first.rendered[0].inputProps);
+
+    repos.series.update(series.id, { subtitleStyle: { fontSize: 120, topPx: 200 } });
+    const f = fakes();
+    await renderEpisode(episode.id, f.deps);
+    const newHash = renderHash(f.rendered[0].inputProps);
+    expect(newHash).not.toBe(oldHash);
+    expect(f.rendered).toHaveLength(2);
+    expect(f.rendered[0].inputProps.subtitleStyle).toEqual({ fontSize: 120, topPx: 200 });
+    expect(f.concat.mock.calls[0][0]).toEqual([0, 1].map((i) => path.join(rendersDir, episode.id, newHash, `shot-${i}.mp4`)));
+  });
+
+  it('renderHash covers characters, backgrounds and subtitle style but not assetBaseUrl', async () => {
+    const { episode } = setup(1);
+    const f = fakes();
+    await renderEpisode(episode.id, f.deps);
+    const props = f.rendered[0].inputProps;
+    const h = renderHash(props);
+    expect(h).toMatch(/^[0-9a-f]{64}$/);
+    expect(renderHash({ ...props, assetBaseUrl: 'http://elsewhere:1' })).toBe(h);
+    expect(renderHash({ ...props, subtitleStyle: { fontSize: 1, topPx: 1 } })).not.toBe(h);
+    const [cid, ch] = Object.entries(props.characters)[0];
+    expect(renderHash({ ...props, characters: { ...props.characters, [cid]: { ...ch, voice: { ...ch.voice, pitchPct: 5 } } } })).not.toBe(h);
+    const [bid, bg] = Object.entries(props.backgrounds)[0];
+    expect(renderHash({ ...props, backgrounds: { [bid]: { ...bg, layers: { far: '', mid: '', near: '' } } } })).not.toBe(h);
+  });
+
+  it('a shot interrupted after writing its file gets no marker and no final mp4, and is re-rendered', async () => {
+    const { episode } = setup(2);
+    const crashed = fakes({ failAfterWriteOnShot: 1 });
+    await expect(renderEpisode(episode.id, crashed.deps)).rejects.toThrow('power loss after write');
+    const shotDir = path.join(rendersDir, episode.id, renderHash(crashed.rendered[0].inputProps));
+    expect(fs.existsSync(path.join(shotDir, 'shot-0.done'))).toBe(true);
+    expect(fs.existsSync(path.join(shotDir, 'shot-1.done'))).toBe(false);
+    expect(fs.existsSync(path.join(shotDir, 'shot-1.mp4'))).toBe(false);
+
+    const f = fakes();
+    await renderEpisode(episode.id, f.deps);
+    expect(f.rendered.map((r) => r.outputLocation)).toEqual([path.join(shotDir, 'shot-1.tmp.mp4')]);
+  });
+
+  it('a marker whose mp4 is missing does not count as done', async () => {
+    const { episode } = setup(2);
+    const first = fakes();
+    await renderEpisode(episode.id, first.deps);
+    const shotDir = path.join(rendersDir, episode.id, renderHash(first.rendered[0].inputProps));
+    fs.rmSync(path.join(shotDir, 'shot-0.mp4'));
+    const f = fakes();
+    await renderEpisode(episode.id, f.deps);
+    expect(f.rendered.map((r) => r.outputLocation)).toEqual([path.join(shotDir, 'shot-0.tmp.mp4')]);
+  });
+
+  it('a failed concat clears the done markers so the next attempt re-renders every shot', async () => {
+    const { episode } = setup(2);
+    const broken = fakes({ concatFails: true });
+    await expect(renderEpisode(episode.id, broken.deps)).rejects.toThrow('รวมไฟล์วิดีโอไม่สำเร็จ');
+    const shotDir = path.join(rendersDir, episode.id, renderHash(broken.rendered[0].inputProps));
+    expect(fs.readdirSync(shotDir).filter((n) => n.endsWith('.done'))).toEqual([]);
+    expect(repos.episodes.get(episode.id)?.status).toBe('edited');
+
+    const f = fakes();
+    await renderEpisode(episode.id, f.deps);
+    expect(f.rendered).toHaveLength(2);
+  });
+
+  it('passes absolute shot paths to concat even when rendersDir is relative', async () => {
+    const { episode } = setup(1);
+    const f = fakes();
+    await renderEpisode(episode.id, { ...f.deps, rendersDir: path.relative(process.cwd(), rendersDir) });
+    const inputs = f.concat.mock.calls[0][0] as string[];
+    expect(inputs.every((p) => path.isAbsolute(p))).toBe(true);
+    expect(fs.existsSync(inputs[0])).toBe(true);
   });
 
   it('stale audio is regenerated before rendering', async () => {
@@ -340,6 +425,7 @@ describe('render queue', () => {
           fail = reject;
         }),
     );
+    repos.episodes.update(episode.id, { status: 'done' });
     const h = queueHarness(render as never);
     h.queue.start();
     h.queue.enqueue(episode.id);
@@ -357,9 +443,32 @@ describe('render queue', () => {
     const failed = h.queue.status()[0];
     expect(failed.error).toBe('เรนเดอร์ไม่สำเร็จ: Chrome crashed');
     expect(failed.progress).toBeUndefined();
-    expect(repos.episodes.get(episode.id)?.status).toBe('edited');
+    expect(repos.episodes.get(episode.id)?.status).toBe('done');
     void release;
     h.queue.stop();
+  });
+
+  it('survives a repo error inside the polling tick and keeps polling', async () => {
+    const { episode } = setup(1);
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const original = repos.renderJobs.nextRunnable;
+    const spy = vi.spyOn(repos.renderJobs, 'nextRunnable').mockImplementation(() => {
+      throw new Error('database is locked');
+    });
+    const render = vi.fn(async (_episodeId: string) => 'out.mp4');
+    const h = queueHarness(render);
+    h.queue.start();
+    h.queue.enqueue(episode.id);
+    h.fire();
+    await vi.waitFor(() => expect(errors).toHaveBeenCalled());
+    await vi.waitFor(() => expect(h.timers.at(-1)?.ms).toBe(5000));
+    expect(render).not.toHaveBeenCalled();
+
+    spy.mockImplementation(original);
+    h.fire();
+    await vi.waitFor(() => expect(render).toHaveBeenCalledTimes(1));
+    h.queue.stop();
+    errors.mockRestore();
   });
 
   it('keeps Thai error messages as they are', async () => {

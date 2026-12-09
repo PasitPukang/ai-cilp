@@ -56,6 +56,35 @@ export function scriptHash(script: Script): string {
   return crypto.createHash('sha256').update(JSON.stringify(script)).digest('hex');
 }
 
+/**
+ * Cache key for rendered shots: everything that changes the pixels or the sound — the script
+ * (with audio hashes), the characters, the backgrounds and the subtitle style. Not assetBaseUrl.
+ */
+export function renderHash(props: EpisodeRenderProps): string {
+  const { assetBaseUrl: _ignored, ...relevant } = props;
+  return crypto.createHash('sha256').update(JSON.stringify(relevant)).digest('hex');
+}
+
+/** Flushes a file's data to disk ('r+' because Windows cannot flush a read-only handle). */
+function fsyncFile(file: string): void {
+  const fd = fs.openSync(file, 'r+');
+  try {
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+function writeDurable(file: string, content: string): void {
+  const fd = fs.openSync(file, 'w');
+  try {
+    fs.writeSync(fd, content);
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 /** ffmpeg concat-demuxer list: forward-slash absolute paths in single quotes (' escaped as '\''). */
 export function concatListFile(inputs: string[]): string {
   return inputs.map((p) => `file '${p.replace(/\\/g, '/').replace(/'/g, `'\\''`)}'\n`).join('');
@@ -126,8 +155,10 @@ function loadAssets(script: Script, deps: RenderDeps) {
 }
 
 /**
- * Renders an episode shot by shot into data/renders/<episodeId>/<scriptHash>/shot-<i>.mp4.
- * A shot with a shot-<i>.done marker is skipped, so a render interrupted by a shutdown resumes.
+ * Renders an episode shot by shot into data/renders/<episodeId>/<renderHash>/shot-<i>.mp4.
+ * A shot with a shot-<i>.done marker (and its mp4) is skipped, so a render interrupted by a
+ * shutdown resumes. Each shot is rendered to shot-<i>.tmp.mp4, fsynced, renamed, and only then
+ * marked done (marker fsynced too), so a power cut never leaves a marker for lost video data.
  * Progress `shot` is 1-based.
  */
 export async function renderEpisode(
@@ -153,14 +184,16 @@ export async function renderEpisode(
     subtitleStyle: series.subtitleStyle,
   };
   const timeline = buildTimeline(script, FPS);
-  const episodeDir = path.join(deps.rendersDir, episodeId);
-  const shotDir = path.join(episodeDir, scriptHash(script));
+  const episodeDir = path.resolve(deps.rendersDir, episodeId);
+  const shotDir = path.join(episodeDir, renderHash(inputProps));
   fs.mkdirSync(shotDir, { recursive: true });
 
   const shots = timeline.shots.length;
   const shotFile = (i: number) => path.join(shotDir, `shot-${i}.mp4`);
   const doneFile = (i: number) => path.join(shotDir, `shot-${i}.done`);
-  const pending = timeline.shots.filter((s) => !fs.existsSync(doneFile(s.shotIndex)));
+  const pending = timeline.shots.filter(
+    (s) => !(fs.existsSync(doneFile(s.shotIndex)) && fs.existsSync(shotFile(s.shotIndex))),
+  );
 
   if (pending.length > 0) {
     const browserExecutable = deps.browserExecutable ?? process.env.CLIP_BROWSER_EXECUTABLE ?? null;
@@ -176,28 +209,38 @@ export async function renderEpisode(
 
     for (const shot of pending) {
       const report = (progress: number) => onProgress?.({ shot: shot.shotIndex + 1, shots, progress });
+      const tmpFile = path.join(shotDir, `shot-${shot.shotIndex}.tmp.mp4`);
       report(0);
+      fs.rmSync(doneFile(shot.shotIndex), { force: true });
       await renderMedia({
         serveUrl,
         composition,
         codec: 'h264',
-        outputLocation: shotFile(shot.shotIndex),
+        outputLocation: tmpFile,
         frameRange: [shot.from, shot.from + shot.durationInFrames - 1],
         concurrency,
         inputProps,
         browserExecutable,
         onProgress: ({ progress }) => report(progress),
       });
-      fs.writeFileSync(doneFile(shot.shotIndex), '');
+      fsyncFile(tmpFile);
+      fs.renameSync(tmpFile, shotFile(shot.shotIndex));
+      writeDurable(doneFile(shot.shotIndex), '');
       report(1);
     }
   }
 
   const output = path.join(episodeDir, `EP${episode.number}.mp4`);
-  await (deps.concat ?? defaultConcat)(
-    timeline.shots.map((s) => shotFile(s.shotIndex)),
-    output,
-  );
+  try {
+    await (deps.concat ?? defaultConcat)(
+      timeline.shots.map((s) => shotFile(s.shotIndex)),
+      output,
+    );
+  } catch (err) {
+    // A shot file may be corrupt (e.g. lost in a power cut): re-render them all next time.
+    for (const s of timeline.shots) fs.rmSync(doneFile(s.shotIndex), { force: true });
+    throw err;
+  }
   fs.writeFileSync(
     path.join(episodeDir, `EP${episode.number}-caption.txt`),
     `${script.caption}\n\n${script.hashtags.join(' ')}`,
