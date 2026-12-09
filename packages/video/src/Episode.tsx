@@ -57,6 +57,8 @@ export function stateAt(script: Script, shotIndex: number, lineIndex: number, ch
 const FOOT_Y = 1750;
 const CHAR_HEIGHT = 1100;
 const CHAR_WIDTH = CHAR_HEIGHT / 2;
+/** Shake moves the frame by up to 8px; scale up a little so no edge shows. */
+const SHAKE_OVERSCAN = 1.02;
 const MOUTH_FALLBACK = [0, 2, 4, 2];
 
 function hashString(s: string): number {
@@ -91,7 +93,7 @@ const ShotView: React.FC<ShotViewProps> = ({ script, characters, backgrounds, as
 
   return (
     <div style={{ position: 'absolute', inset: 0, overflow: 'hidden' }}>
-      <div style={{ position: 'absolute', inset: 0, transform: `translate(0px, ${cam.y}px) scale(${cam.scale})`, transformOrigin: '50% 50%' }}>
+      <div style={{ position: 'absolute', inset: 0, transform: `translate(0px, ${cam.y}px) scale(${cam.scale * (shot.camera === 'shake' ? SHAKE_OVERSCAN : 1)})`, transformOrigin: '50% 50%' }}>
         <Background background={backgrounds[shot.backgroundId]} assetBaseUrl={assetBaseUrl} cameraX={cam.x} />
         <div style={{ position: 'absolute', inset: 0, transform: `translateX(${cam.x}px)` }}>
           {shot.characters.map((placed) => {

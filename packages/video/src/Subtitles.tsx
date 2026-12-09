@@ -1,17 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import '@fontsource/kanit/800.css';
-import { continueRender, delayRender, useCurrentFrame, useVideoConfig } from 'remotion';
+import { cancelRender, continueRender, delayRender, useCurrentFrame, useVideoConfig } from 'remotion';
 import { splitSubtitle } from '@clip/core';
 
 export const SUBTITLE_FONT = 'Kanit';
 
-/** Blocks rendering until Kanit 800 is loaded (no-op without a DOM). */
+/** Blocks rendering until Kanit 800 is loaded (no-op without a DOM). The CSS comes from ./fonts. */
 export function useKanitFont(): void {
   const [handle] = useState(() => (typeof document === 'undefined' ? null : delayRender('load Kanit font')));
   useEffect(() => {
     if (handle === null) return;
-    const done = () => continueRender(handle);
-    document.fonts.load(`800 84px ${SUBTITLE_FONT}`, 'ก').then(() => document.fonts.ready).then(done, done);
+    // Thai and Latin/digits live in separate unicode-range faces; request both before rendering.
+    document.fonts
+      .load(`800 84px ${SUBTITLE_FONT}`, 'กA0')
+      .then(() => document.fonts.ready)
+      .then(() => continueRender(handle), (err) => cancelRender(err));
   }, [handle]);
 }
 

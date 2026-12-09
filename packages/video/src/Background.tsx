@@ -37,7 +37,7 @@ export const Background: React.FC<BackgroundProps> = ({ background, assetBaseUrl
       <AbsoluteFill>
         <Img
           src={`${assetBaseUrl}/files/uploads/${background.imageFile}`}
-          style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `translateX(${cameraX * PARALLAX.mid}px)` }}
+          style={{ position: 'absolute', left: SVG_OFFSET, top: 0, width: SVG_WIDTH, height: 1920, objectFit: 'cover', transform: `translateX(${cameraX * PARALLAX.mid}px)` }}
         />
       </AbsoluteFill>
     );

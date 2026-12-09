@@ -51,3 +51,29 @@ describe('stateAt', () => {
     expect(stateAt(script, 0, 0, 'unknown')).toEqual({ expression: 'normal', action: 'idle' });
   });
 });
+
+describe('library barrel', () => {
+  it('does not reach any .css import from index.ts', async () => {
+    const { readFileSync, existsSync } = await import('node:fs');
+    const path = await import('node:path');
+    const src = path.resolve(__dirname, '../src');
+    const seen = new Set<string>();
+    const css: string[] = [];
+    const visit = (file: string) => {
+      if (seen.has(file)) return;
+      seen.add(file);
+      const text = readFileSync(file, 'utf8');
+      for (const m of text.matchAll(/(?:from\s+|import\s+)['"]([^'"]+)['"]/g)) {
+        const spec = m[1];
+        if (spec.endsWith('.css')) css.push(`${path.basename(file)} -> ${spec}`);
+        if (!spec.startsWith('.')) continue;
+        const base = path.resolve(path.dirname(file), spec);
+        const next = ['.ts', '.tsx'].map((e) => base + e).find(existsSync);
+        if (next) visit(next);
+      }
+    };
+    visit(path.join(src, 'index.ts'));
+    expect(seen.size).toBeGreaterThan(5);
+    expect(css).toEqual([]);
+  });
+});
