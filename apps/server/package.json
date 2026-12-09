@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "@clip/core": "*",
     "better-sqlite3": "^13.2.0"
   },
