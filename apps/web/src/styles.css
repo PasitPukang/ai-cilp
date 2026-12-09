@@ -114,3 +114,66 @@ input:focus, select:focus, textarea:focus, .btn:focus-visible { outline: 2px sol
 .toast-success { background: #2f8f4e; }
 .toast-error { background: #c8402f; }
 .toast-close { background: none; border: 0; color: inherit; font-size: 1.3rem; cursor: pointer; line-height: 1; }
+
+/* episode editor */
+.editor { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; max-width: 1320px; margin: 0 auto; }
+.editor-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.editor-side { position: sticky; top: 20px; display: flex; flex-direction: column; gap: 14px; }
+.editor-head { display: flex; flex-direction: column; gap: 10px; }
+.back-link { text-decoration: none; font-weight: 600; margin-right: 6px; }
+input.title-input { font-size: 1.35rem; font-weight: 600; border-color: transparent; padding: 4px 8px; margin-left: -8px; }
+input.title-input:hover { border-color: var(--line); }
+.idea-row { display: flex; gap: 10px; }
+.idea-row input { flex: 1; }
+.idea-row .btn { flex-shrink: 0; }
+.save-status { margin: 0; font-size: 0.85rem; color: var(--muted); min-height: 1.3em; }
+.save-saved { color: #2f8f4e; }
+.save-error, .error-text { color: #c8402f; font-size: 0.9rem; margin: 0; }
+.save-locked { color: #8a5a00; }
+.field-label { font-weight: 600; font-size: 0.85rem; color: var(--muted); }
+
+.shot-card { display: flex; flex-direction: column; gap: 14px; }
+.shot-head { display: flex; justify-content: space-between; align-items: center; }
+.shot-head h2 { margin: 0; }
+.shot-settings { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cast { display: flex; flex-direction: column; gap: 6px; }
+.cast-row { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) 32px; gap: 8px; align-items: center; }
+.lines { display: flex; flex-direction: column; gap: 10px; }
+.add-btn { align-self: flex-start; color: var(--accent-dark); }
+.add-shot { border-style: dashed; padding: 14px; color: var(--accent-dark); }
+
+.line-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: #fffdfb; }
+.line-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.speaker-select { width: auto !important; font-weight: 600; }
+.spacer { flex: 1; }
+.btn-sm { padding: 5px 10px; font-size: 0.88rem; }
+.btn-block { width: 100%; padding: 12px 16px; font-size: 1.05rem; }
+.badge-stale { background: #fff1cf; color: #8a5a00; }
+.icon-buttons { display: inline-flex; gap: 2px; }
+.icon-btn { width: 30px; height: 30px; border-radius: 8px; border: 1px solid transparent; background: transparent; cursor: pointer; font: inherit; color: var(--muted); display: inline-grid; place-items: center; }
+.icon-btn:hover:not(:disabled) { background: #f3efea; color: var(--text); }
+.icon-btn:disabled { opacity: 0.3; cursor: not-allowed; }
+.link-btn { align-self: flex-start; background: none; border: 0; padding: 0; font: inherit; font-size: 0.85rem; color: var(--muted); cursor: pointer; }
+.link-btn:hover { color: var(--text); }
+.states { display: flex; flex-direction: column; gap: 6px; }
+.state-row { display: grid; grid-template-columns: minmax(70px, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr); gap: 8px; align-items: center; font-size: 0.92rem; }
+.state-row select { padding: 6px 10px; }
+.state-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 3px 12px; font: inherit; font-size: 0.85rem; cursor: pointer; color: var(--muted); }
+.chip[aria-pressed='true'] { background: #fff1ea; border-color: var(--accent); color: var(--accent-dark); font-weight: 600; }
+.chip:disabled { cursor: not-allowed; }
+
+.preview-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.player-frame { border-radius: 10px; overflow: hidden; background: #1d1a17; }
+.preview-card .hint { margin: 0; }
+.render-panel { display: flex; flex-direction: column; gap: 10px; }
+.render-progress { display: flex; flex-direction: column; gap: 6px; font-size: 0.92rem; }
+.bar-wide { width: 100%; }
+.modal-small { width: min(420px, 100%); }
+.modal-small p { margin: 0; }
+
+@media (max-width: 1100px) {
+  .editor { grid-template-columns: 1fr; }
+  .editor-side { position: static; max-width: 420px; width: 100%; margin: 0 auto; }
+}

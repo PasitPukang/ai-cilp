@@ -1,15 +1,17 @@
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { NavLink, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from './toast';
 import { Today } from './pages/Today';
 import { Settings } from './pages/Settings';
-import { EpisodePlaceholder } from './pages/EpisodePlaceholder';
 
 const icon = (d: ReactNode) => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     {d}
   </svg>
 );
+
+// The editor pulls in the video player; load it only when an episode is opened.
+const EpisodeEditor = lazy(() => import('./pages/EpisodeEditor').then((m) => ({ default: m.EpisodeEditor })));
 
 const NAV: { to: string; label: string; icon: ReactNode }[] = [
   { to: '/', label: 'วันนี้', icon: icon(<><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>) },
@@ -44,7 +46,14 @@ export function App() {
         <main className="content">
           <Routes>
             <Route path="/" element={<Today />} />
-            <Route path="/episodes/:id" element={<EpisodePlaceholder />} />
+            <Route
+              path="/episodes/:id"
+              element={
+                <Suspense fallback={<div className="page muted">กำลังโหลด…</div>}>
+                  <EpisodeEditor />
+                </Suspense>
+              }
+            />
             <Route path="/series" element={<ComingSoon title="ซีรีส์" />} />
             <Route path="/characters" element={<ComingSoon title="ตัวละคร" />} />
             <Route path="/backgrounds" element={<ComingSoon title="ฉากหลัง" />} />

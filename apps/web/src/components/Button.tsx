@@ -1,4 +1,4 @@
-import type { ButtonHTMLAttributes } from 'react';
+import { forwardRef, type ButtonHTMLAttributes } from 'react';
 
 type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'ghost';
@@ -6,9 +6,13 @@ type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 /** Shows a spinner and disables itself while `loading`. */
-export function Button({ variant = 'secondary', loading, disabled, children, className = '', ...rest }: Props) {
+export const Button = forwardRef<HTMLButtonElement, Props>(function Button(
+  { variant = 'secondary', loading, disabled, children, className = '', ...rest },
+  ref,
+) {
   return (
     <button
+      ref={ref}
       type="button"
       {...rest}
       className={`btn btn-${variant} ${className}`}
@@ -19,4 +23,4 @@ export function Button({ variant = 'secondary', loading, disabled, children, cla
       {children}
     </button>
   );
-}
+});

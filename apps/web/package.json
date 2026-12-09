@@ -12,6 +12,7 @@
     "@clip/core": "*",
     "@clip/video": "*",
     "@fontsource/ibm-plex-sans-thai": "^5.3.1",
+    "@remotion/player": "^4.0.549",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0"
