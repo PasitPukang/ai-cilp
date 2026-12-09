@@ -155,6 +155,13 @@ describe('characters', () => {
     expect(repos.characters.update(c.id, { voice }).voice.pitchPct).toBe(10);
   });
 
+  it('create accepts a fixed id (seeded placeholders)', () => {
+    const { repos } = setup();
+    const c = repos.characters.create(newCharacter(), 'ph-a');
+    expect(c.id).toBe('ph-a');
+    expect(repos.characters.get('ph-a')).toEqual(c);
+  });
+
   it('allows rig change when unlocked', () => {
     const { repos } = setup();
     const c = repos.characters.create(newCharacter());
@@ -169,6 +176,13 @@ describe('backgrounds', () => {
     expect(repos.backgrounds.get(b.id)).toEqual(b);
     expect(repos.backgrounds.update(b.id, { tags: [] }).tags).toEqual([]);
     expect(repos.backgrounds.list()).toHaveLength(1);
+  });
+
+  it('create accepts a fixed id (seeded placeholders)', () => {
+    const { repos } = setup();
+    const b = repos.backgrounds.create({ name: 'ห้อง', tags: [], kind: 'svg' }, 'ph-bg');
+    expect(b.id).toBe('ph-bg');
+    expect(repos.backgrounds.get('ph-bg')).toEqual(b);
   });
 });
 

@@ -7,6 +7,7 @@ import { PLACEHOLDER_BACKGROUND, PLACEHOLDER_CHARACTERS, type EpisodeRenderProps
 import { openDb } from '../src/db/db';
 import { createRepos, type Repos } from '../src/db/repos';
 import {
+  ConcatExitError,
   concatListFile,
   renderConcurrency,
   renderEpisode,
@@ -82,7 +83,9 @@ function setup(shotCount = 3) {
 
 type Rendered = { frameRange: [number, number]; outputLocation: string; concurrency: number; inputProps: EpisodeRenderProps };
 
-function fakes(opts: { failOnShot?: number; failAfterWriteOnShot?: number; concatFails?: boolean } = {}) {
+function fakes(
+  opts: { failOnShot?: number; failAfterWriteOnShot?: number; concatFails?: boolean; concatError?: Error } = {},
+) {
   const rendered: Rendered[] = [];
   const renderMedia: RenderMediaFn = vi.fn(async (o) => {
     calls.push('render');
@@ -98,7 +101,8 @@ function fakes(opts: { failOnShot?: number; failAfterWriteOnShot?: number; conca
     return { id: o.id, width: 1080, height: 1920, fps: 30, durationInFrames: 10 } as never;
   });
   const concat = vi.fn(async (inputs: string[], output: string) => {
-    if (opts.concatFails) throw new Error('รวมไฟล์วิดีโอไม่สำเร็จ (ffmpeg 1): moov atom not found');
+    if (opts.concatFails) throw new ConcatExitError('รวมไฟล์วิดีโอไม่สำเร็จ (ffmpeg 1): moov atom not found');
+    if (opts.concatError) throw opts.concatError;
     fs.writeFileSync(output, inputs.join('\n'));
   });
   const deps: RenderDeps = {
@@ -300,6 +304,20 @@ describe('renderEpisode', () => {
     const f = fakes();
     await renderEpisode(episode.id, f.deps);
     expect(f.rendered).toHaveLength(2);
+  });
+
+  it('a concat failure that is not an ffmpeg exit (EPERM, ENOENT, ENOSPC) keeps the done markers', async () => {
+    const { episode } = setup(2);
+    const eperm = Object.assign(new Error("EPERM: operation not permitted, rename 'EP1.tmp.mp4'"), { code: 'EPERM' });
+    const broken = fakes({ concatError: eperm });
+    await expect(renderEpisode(episode.id, broken.deps)).rejects.toThrow('EPERM');
+    const shotDir = path.join(rendersDir, episode.id, renderHash(broken.rendered[0].inputProps));
+    expect(fs.readdirSync(shotDir).filter((n) => n.endsWith('.done')).sort()).toEqual(['shot-0.done', 'shot-1.done']);
+
+    const f = fakes();
+    await renderEpisode(episode.id, f.deps);
+    expect(f.rendered).toHaveLength(0);
+    expect(f.concat).toHaveBeenCalledTimes(1);
   });
 
   it('passes absolute shot paths to concat even when rendersDir is relative', async () => {

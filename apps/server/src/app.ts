@@ -1,0 +1,157 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import Fastify, { type FastifyError, type FastifyInstance, type FastifyReply } from 'fastify';
+import fastifyMultipart from '@fastify/multipart';
+import fastifyStatic from '@fastify/static';
+import { ZodError } from 'zod';
+import { LockedError, NotFoundError, type Repos } from './db/repos';
+import { createLlm } from './llm/factory';
+import { GenerationError } from './llm/generateValidated';
+import {
+  LlmQuotaError,
+  LlmUnavailableError,
+  LlmUnsupportedError,
+  PasteRequiredError,
+  type LlmClient,
+} from './llm/types';
+import { createRenderQueue } from './render/queue';
+import { backgroundRoutes } from './routes/backgrounds';
+import { characterRoutes } from './routes/characters';
+import { defaultServices, type AppContext, type Services } from './routes/context';
+import { episodeRoutes } from './routes/episodes';
+import { fileRoutes } from './routes/files';
+import { renderRoutes } from './routes/render';
+import { seriesRoutes } from './routes/series';
+import { settingsRoutes } from './routes/settings';
+import { UploadError } from './services/uploadError';
+import { SvgRejectedError } from './svg/sanitize';
+import { VoiceError } from './voice/azure';
+
+export interface AppDeps {
+  repos: Repos;
+  dataDir: string;
+  audioDir: string;
+  uploadsDir: string;
+  rendersDir: string;
+  framesDir: string;
+  /** Overrides the per-request LLM built from the current settings (tests). */
+  makeLlm?: () => LlmClient;
+  /** Service overrides for tests. */
+  services?: Partial<Services>;
+  /** Defaults to an unstarted queue; main.ts passes a started one. */
+  queue?: AppContext['queue'];
+  /** Built web UI (apps/web/dist); served at / with SPA fallback when the folder exists. */
+  webDistDir?: string;
+  fetchImpl?: typeof fetch;
+  /** Base URL the renderer uses for /files when no queue is given. */
+  assetBaseUrl?: string;
+  logger?: boolean;
+}
+
+export const MAX_UPLOAD_FILE_BYTES = 300 * 1024 * 1024;
+export const INTERNAL_ERROR_MESSAGE = 'เกิดข้อผิดพลาดในระบบ';
+const THAI = /[฀-๿]/;
+
+function zodMessage(err: ZodError): string {
+  const issues = err.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`);
+  return 'ข้อมูลไม่ถูกต้อง: ' + issues.join(', ');
+}
+
+/** Maps every thrown error to `{ message }` (Thai) with a fitting status. */
+function sendError(err: unknown, reply: FastifyReply) {
+  if (err instanceof PasteRequiredError) {
+    return reply.code(409).send({ kind: 'paste', prompt: err.prompt, message: err.message });
+  }
+  if (err instanceof ZodError) return reply.code(400).send({ message: zodMessage(err) });
+
+  const message = err instanceof Error ? err.message : String(err);
+  if (
+    err instanceof UploadError ||
+    err instanceof SvgRejectedError ||
+    err instanceof GenerationError ||
+    err instanceof LlmUnsupportedError
+  ) {
+    return reply.code(400).send({ message });
+  }
+  if (err instanceof LockedError) return reply.code(409).send({ message });
+  if (err instanceof NotFoundError) return reply.code(404).send({ message });
+  if (err instanceof LlmUnavailableError || err instanceof LlmQuotaError || err instanceof VoiceError) {
+    return reply.code(503).send({ message });
+  }
+
+  // Fastify / plugin client errors (bad JSON, file too large, not multipart...).
+  const statusCode = (err as Partial<FastifyError>).statusCode;
+  if (statusCode && statusCode >= 400 && statusCode < 500) {
+    return reply
+      .code(statusCode)
+      .send({ message: statusCode === 413 ? 'ไฟล์หรือข้อมูลใหญ่เกินกำหนด' : 'คำขอไม่ถูกต้อง' });
+  }
+
+  if (THAI.test(message)) return reply.code(400).send({ message });
+
+  reply.log.error({ err }, 'unhandled error');
+  return reply.code(500).send({ message: INTERNAL_ERROR_MESSAGE });
+}
+
+export function buildApp(deps: AppDeps): FastifyInstance {
+  const app = Fastify({ logger: deps.logger ?? false, bodyLimit: 10 * 1024 * 1024 });
+  const { repos } = deps;
+
+  const ctx: AppContext = {
+    repos,
+    llm: deps.makeLlm ?? (() => createLlm(repos.settings.get(), { fetchImpl: deps.fetchImpl })),
+    services: { ...defaultServices, ...deps.services },
+    queue:
+      deps.queue ??
+      createRenderQueue({
+        repos,
+        audioDir: deps.audioDir,
+        rendersDir: deps.rendersDir,
+        assetBaseUrl: deps.assetBaseUrl ?? 'http://127.0.0.1:5170',
+        fetchImpl: deps.fetchImpl,
+      }),
+    audioDir: deps.audioDir,
+    uploadsDir: deps.uploadsDir,
+    rendersDir: deps.rendersDir,
+    framesDir: deps.framesDir,
+    fetchImpl: deps.fetchImpl,
+  };
+
+  app.setErrorHandler((err, _req, reply) => sendError(err, reply));
+
+  const webDistDir = deps.webDistDir && fs.existsSync(path.join(deps.webDistDir, 'index.html'))
+    ? path.resolve(deps.webDistDir)
+    : undefined;
+
+  app.setNotFoundHandler((req, reply) => {
+    const url = req.url.split('?')[0];
+    const isAppRoute = !url.startsWith('/api') && !url.startsWith('/files');
+    if (webDistDir && req.method === 'GET' && isAppRoute) {
+      reply.type('text/html').sendFile('index.html', webDistDir);
+      return;
+    }
+    reply.code(404).send({ message: url.startsWith('/files') ? 'ไม่พบไฟล์' : 'ไม่พบข้อมูล' });
+  });
+
+  app.register(fastifyMultipart, { limits: { fileSize: MAX_UPLOAD_FILE_BYTES } });
+  // Only the reply.sendFile decorator; /files/* picks its folder itself (see routes/files.ts).
+  app.register(fastifyStatic, { root: path.resolve(deps.dataDir), serve: false });
+  if (webDistDir) {
+    app.register(fastifyStatic, { root: webDistDir, prefix: '/', decorateReply: false });
+  }
+
+  app.register(
+    async (api) => {
+      settingsRoutes(api, ctx);
+      seriesRoutes(api, ctx);
+      characterRoutes(api, ctx);
+      backgroundRoutes(api, ctx);
+      episodeRoutes(api, ctx);
+      renderRoutes(api, ctx);
+    },
+    { prefix: '/api' },
+  );
+  app.register(async (files) => fileRoutes(files, ctx));
+
+  return app;
+}

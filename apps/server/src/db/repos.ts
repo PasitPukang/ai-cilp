@@ -137,8 +137,9 @@ export function createRepos(db: Db, opts: ReposOptions = {}) {
   const characters = {
     list: characterRepo.list,
     get: characterRepo.get,
-    create: (input: Omit<Character, 'id' | 'createdAt'>) =>
-      characterRepo.insert({ ...input, id: newId(), createdAt: stamp() }),
+    /** `id` is only passed for seeded placeholders (ph-a, ph-b); normally a uuid is generated. */
+    create: (input: Omit<Character, 'id' | 'createdAt'>, id: string = newId()) =>
+      characterRepo.insert({ ...input, id, createdAt: stamp() }),
     update(id: string, patch: Partial<Omit<Character, 'id' | 'createdAt'>>): Character {
       const stored = characterRepo.get(id);
       if (!stored) throw new NotFoundError();
@@ -151,7 +152,8 @@ export function createRepos(db: Db, opts: ReposOptions = {}) {
   const backgrounds = {
     list: backgroundRepo.list,
     get: backgroundRepo.get,
-    create: (input: Omit<Background, 'id'>) => backgroundRepo.insert({ ...input, id: newId() }),
+    /** `id` is only passed for the seeded placeholder (ph-bg); normally a uuid is generated. */
+    create: (input: Omit<Background, 'id'>, id: string = newId()) => backgroundRepo.insert({ ...input, id }),
     update: (id: string, patch: Partial<Omit<Background, 'id'>>) => backgroundRepo.patch(id, patch),
   };
 

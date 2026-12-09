@@ -34,6 +34,14 @@ export type RenderMediaFn = (opts: {
 
 export type ConcatFn = (inputs: string[], output: string) => Promise<void>;
 
+/** ffmpeg ran and exited non-zero: a shot file is likely corrupt (unlike EPERM/ENOENT/ENOSPC). */
+export class ConcatExitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConcatExitError';
+  }
+}
+
 export interface RenderDeps extends AudioDeps {
   rendersDir: string;
   /** Where the running server serves /files/... (e.g. http://localhost:5170). */
@@ -105,7 +113,7 @@ export function ffmpegConcat(ffmpegPath: string): ConcatFn {
         });
         child.on('error', (err) => reject(new Error(`เรียก ffmpeg ไม่ได้: ${err.message}`)));
         child.on('close', (code) =>
-          code === 0 ? resolve() : reject(new Error(`รวมไฟล์วิดีโอไม่สำเร็จ (ffmpeg ${code}): ${stderr.trim().split('\n').at(-1) ?? ''}`)),
+          code === 0 ? resolve() : reject(new ConcatExitError(`รวมไฟล์วิดีโอไม่สำเร็จ (ffmpeg ${code}): ${stderr.trim().split('\n').at(-1) ?? ''}`)),
         );
       });
       fs.renameSync(tmpPath, output);
@@ -243,8 +251,11 @@ export async function renderEpisode(
       output,
     );
   } catch (err) {
-    // A shot file may be corrupt (e.g. lost in a power cut): re-render them all next time.
-    for (const s of timeline.shots) fs.rmSync(doneFile(s.shotIndex), { force: true });
+    // ffmpeg rejected the input: a shot file may be corrupt (e.g. lost in a power cut), so
+    // re-render them all next time. Other failures (locked output, disk full) keep the shots.
+    if (err instanceof ConcatExitError) {
+      for (const s of timeline.shots) fs.rmSync(doneFile(s.shotIndex), { force: true });
+    }
     throw err;
   }
   fs.writeFileSync(
