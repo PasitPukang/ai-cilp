@@ -24,6 +24,24 @@ export class EpisodeRenderingError extends Error {
 
 type IdParams = { Params: { id: string } };
 
+/**
+ * Puts freshly synthesized audio into the latest script, but only into lines whose id, speaker,
+ * text and reading are unchanged (synthesis is slow; the user may have edited meanwhile).
+ */
+function mergeAudio(latest: Script, synthesized: Map<string, Line>): Script {
+  return {
+    ...latest,
+    shots: latest.shots.map((shot) => ({
+      ...shot,
+      lines: shot.lines.map((l) => {
+        const s = synthesized.get(l.id);
+        const same = s && s.speakerId === l.speakerId && s.text === l.text && s.reading === l.reading;
+        return same && s.audio ? { ...l, audio: s.audio } : l;
+      }),
+    })),
+  };
+}
+
 /** Audio is server-owned: keep the stored audio of lines whose id survives, never trust client audio. */
 function withStoredAudio(script: Script, stored: Script): Script {
   const audio = new Map<string, Line['audio']>();
@@ -63,7 +81,7 @@ export function episodeRoutes(app: FastifyInstance, ctx: AppContext) {
     const body = UpdateSchema.parse(req.body ?? {});
     const episode = getEditableEpisode(req.params.id);
     const patch: Partial<Pick<Episode, 'idea' | 'script' | 'status'>> = {};
-    if (body.idea !== undefined) patch.idea = body.idea;
+    if (body.idea !== undefined && body.idea !== episode.idea) patch.idea = body.idea;
 
     let scriptChanged = false;
     if (body.script !== undefined) {
@@ -115,20 +133,23 @@ export function episodeRoutes(app: FastifyInstance, ctx: AppContext) {
     const updated = await ctx.services.ensureLineAudio(line, speaker.voice, audioDeps());
     // Re-read: synthesis is slow and the episode may have been edited or queued meanwhile.
     const latest = getEditableEpisode(episode.id);
-    const script: Script = {
-      ...latest.script,
-      shots: latest.script.shots.map((s) => ({
-        ...s,
-        lines: s.lines.map((l) => (l.id === updated.id && l.text === updated.text ? updated : l)),
-      })),
-    };
-    repos.episodes.update(episode.id, { script });
+    repos.episodes.update(episode.id, { script: mergeAudio(latest.script, new Map([[updated.id, updated]])) });
     return updated;
   });
 
-  app.post<IdParams>('/episodes/:id/audio', async (req) =>
-    ctx.services.ensureEpisodeAudio(getEpisode(req.params.id), audioDeps()),
-  );
+  app.post<IdParams>('/episodes/:id/audio', async (req) => {
+    const episode = getEditableEpisode(req.params.id);
+    const synthesized = new Map<string, Line>();
+    for (const shot of episode.script.shots) {
+      for (const line of shot.lines) {
+        const speaker = repos.characters.get(line.speakerId);
+        if (!speaker) throw new NotFoundError('ไม่พบตัวละครผู้พูด');
+        synthesized.set(line.id, await ctx.services.ensureLineAudio(line, speaker.voice, audioDeps()));
+      }
+    }
+    const latest = getEditableEpisode(episode.id);
+    return repos.episodes.update(episode.id, { script: mergeAudio(latest.script, synthesized) });
+  });
 
   app.post<IdParams>('/episodes/:id/render', async (req) => {
     ctx.queue.enqueue(req.params.id);

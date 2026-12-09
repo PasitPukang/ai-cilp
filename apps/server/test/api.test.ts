@@ -40,8 +40,9 @@ afterEach(async () => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
+// light-my-request sends `Host: localhost:80` by default, so the app under test "runs" on port 80.
 async function start(over: Partial<AppDeps> = {}) {
-  app = await buildApp({ repos, queue, ...dirs, ...over });
+  app = await buildApp({ repos, queue, port: 80, ...dirs, ...over });
   return app;
 }
 
@@ -242,6 +243,14 @@ describe('episodes', () => {
     expect(saved.script.shots[0].lines[1].audio).toBeUndefined();
   });
 
+  it('PUT with the same idea and script leaves a draft a draft', async () => {
+    const e = createEpisode('draft');
+    await start();
+    const res = await app.inject({ method: 'PUT', url: `/api/episodes/${e.id}`, payload: { idea: e.idea, script: e.script } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().status).toBe('draft');
+  });
+
   it('PUT on a done episode with a changed script keeps renderFile and sets edited; unchanged stays done', async () => {
     const e = createEpisode('done');
     await start();
@@ -302,6 +311,57 @@ describe('episodes', () => {
 
     const missing = await app.inject({ method: 'POST', url: `/api/episodes/${e.id}/lines/zzz/audio` });
     expect(missing.statusCode).toBe(404);
+  });
+
+  it('POST /episodes/:id/audio keeps an edit made during synthesis and merges audio only into unchanged lines', async () => {
+    const e = createEpisode('edited');
+    let first = true;
+    const ensureLineAudio = vi.fn(async (l: Line, _voice: CharacterVoice) => {
+      if (first) {
+        first = false;
+        // The user saves an edit while the episode's audio is being synthesized.
+        const edited = structuredClone(repos.episodes.get(e.id)!.script);
+        edited.title = 'แก้ระหว่างสร้างเสียง';
+        edited.shots[0].lines[1].text = 'ข้อความใหม่';
+        repos.episodes.update(e.id, { script: edited });
+      }
+      return { ...l, audio: { file: `${l.id}.wav`, durationMs: 1000, mouth: [], hash: `h-${l.id}` } };
+    });
+    await start({ services: { ensureLineAudio } });
+    const res = await app.inject({ method: 'POST', url: `/api/episodes/${e.id}/audio` });
+    expect(res.statusCode).toBe(200);
+    expect(ensureLineAudio).toHaveBeenCalledTimes(2);
+    const saved = repos.episodes.get(e.id)!;
+    expect(saved.script.title).toBe('แก้ระหว่างสร้างเสียง');
+    expect(saved.script.shots[0].lines[0].audio?.file).toBe('l1.wav');
+    expect(saved.script.shots[0].lines[1]).toMatchObject({ text: 'ข้อความใหม่' });
+    expect(saved.script.shots[0].lines[1].audio).toBeUndefined();
+    expect(res.json().script.title).toBe('แก้ระหว่างสร้างเสียง');
+  });
+
+  it('POST /episodes/:id/audio → 409 while rendering, also when rendering starts during synthesis', async () => {
+    const e = createEpisode('edited');
+    const ensureLineAudio = vi.fn(async (l: Line, _voice: CharacterVoice) => {
+      repos.episodes.update(e.id, { status: 'rendering' });
+      return { ...l, audio: { file: 'x.wav', durationMs: 1, mouth: [], hash: 'x' } };
+    });
+    await start({ services: { ensureLineAudio } });
+    const during = await app.inject({ method: 'POST', url: `/api/episodes/${e.id}/audio` });
+    expect(during.statusCode).toBe(409);
+    expect(repos.episodes.get(e.id)?.script.shots[0].lines[1].audio).toBeUndefined();
+
+    ensureLineAudio.mockClear();
+    const before = await app.inject({ method: 'POST', url: `/api/episodes/${e.id}/audio` });
+    expect(before.statusCode).toBe(409);
+    expect(before.json().message).toBe('กำลังเรนเดอร์ตอนนี้อยู่ รอให้เสร็จก่อนแก้บท');
+    expect(ensureLineAudio).not.toHaveBeenCalled();
+  });
+
+  it('render of an unknown episode → 404 (real queue)', async () => {
+    await start({ queue: undefined });
+    const res = await app.inject({ method: 'POST', url: '/api/episodes/nope/render' });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().message).toBe('ไม่พบตอนนี้');
   });
 
   it('render enqueues; GET /render-queue returns the queue status', async () => {
@@ -376,6 +436,18 @@ describe('backgrounds', () => {
 });
 
 describe('error mapping', () => {
+  it('an oversized multipart file → 413 with a Thai message', async () => {
+    await start({ maxUploadBytes: 8 });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/backgrounds/upload',
+      ...multipart({ name: 'ใหญ่' }, { file: { filename: 'big.png', data: Buffer.concat([PNG, Buffer.alloc(64)]) } }),
+    });
+    expect(res.statusCode).toBe(413);
+    expect(res.json()).toEqual({ message: 'ไฟล์หรือข้อมูลใหญ่เกินกำหนด' });
+    expect(repos.backgrounds.list()).toHaveLength(1);
+  });
+
   it('LlmUnavailableError → 503; unknown English error → 500 generic Thai message', async () => {
     let fail: Error = new LlmUnavailableError('ยังไม่ได้ล็อกอิน Claude');
     await start({
@@ -412,6 +484,71 @@ describe('error mapping', () => {
   });
 });
 
+describe('host and origin checks', () => {
+  const forbidden = { message: 'ไม่อนุญาตคำขอนี้' };
+
+  it('rejects a foreign Host (DNS rebinding) with 403, accepts 127.0.0.1 and localhost on the app port', async () => {
+    await start({ port: 5170 });
+    for (const host of ['evil.example:5170', '127.0.0.1:9999', 'localhost', '127.0.0.1.evil.com:5170']) {
+      const res = await app.inject({ method: 'GET', url: '/api/series', headers: { host } });
+      expect(res.statusCode, host).toBe(403);
+      expect(res.json()).toEqual(forbidden);
+    }
+    for (const host of ['127.0.0.1:5170', 'localhost:5170', 'LOCALHOST:5170']) {
+      const res = await app.inject({ method: 'GET', url: '/api/series', headers: { host } });
+      expect(res.statusCode, host).toBe(200);
+    }
+    const files = await app.inject({ method: 'GET', url: '/files/uploads/x', headers: { host: 'evil.example' } });
+    expect(files.statusCode).toBe(403);
+  });
+
+  it('rejects writes from a foreign Origin; allows the app, the Vite dev origin and no Origin', async () => {
+    await start({ port: 5170 });
+    const post = (origin?: string) =>
+      app.inject({
+        method: 'PUT',
+        url: '/api/settings',
+        headers: { host: '127.0.0.1:5170', ...(origin ? { origin } : {}) },
+        payload: { episodesPerDay: 3 },
+      });
+    for (const origin of ['https://evil.example', 'null', 'http://127.0.0.1:9999', 'http://localhost:5170.evil.com']) {
+      const res = await post(origin);
+      expect(res.statusCode, origin).toBe(403);
+      expect(res.json()).toEqual(forbidden);
+    }
+    expect(repos.settings.get().episodesPerDay).toBe(2);
+    for (const origin of [
+      undefined,
+      'http://127.0.0.1:5170',
+      'http://localhost:5170',
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+    ]) {
+      expect((await post(origin)).statusCode, String(origin)).toBe(200);
+    }
+    // A cross-origin GET is harmless to answer (the browser hides the response without CORS).
+    const get = await app.inject({
+      method: 'GET',
+      url: '/api/series',
+      headers: { host: '127.0.0.1:5170', origin: 'https://evil.example' },
+    });
+    expect(get.statusCode).toBe(200);
+  });
+
+  it('a multipart POST from a foreign Origin is rejected before any upload is written', async () => {
+    await start({ port: 5170 });
+    const mp = multipart({ name: 'x' }, { file: { filename: 'k.png', data: PNG } });
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/backgrounds/upload',
+      payload: mp.payload,
+      headers: { ...mp.headers, host: 'localhost:5170', origin: 'https://evil.example' },
+    });
+    expect(res.statusCode).toBe(403);
+    expect(fs.readdirSync(dirs.uploadsDir)).toEqual([]);
+  });
+});
+
 describe('static files', () => {
   it('serves /files/uploads/x; app.db and traversal → 404', async () => {
     fs.writeFileSync(path.join(dirs.uploadsDir, 'x.png'), PNG);
@@ -438,6 +575,22 @@ describe('static files', () => {
       expect(res.statusCode, url).toBe(404);
       expect(res.body, url).not.toContain('SECRET DB');
     }
+  });
+
+  it('a symlink inside uploads that points outside it → 404; names needing URL encoding are served', async () => {
+    fs.symlinkSync(path.join(tmp, 'app.db'), path.join(dirs.uploadsDir, 'link.png'));
+    fs.writeFileSync(path.join(dirs.uploadsDir, 'a b#1.png'), PNG);
+    fs.writeFileSync(path.join(dirs.uploadsDir, '100%ก.png'), 'PCT');
+    await start();
+    const link = await app.inject({ method: 'GET', url: '/files/uploads/link.png' });
+    expect(link.statusCode).toBe(404);
+    expect(link.body).not.toContain('SECRET DB');
+    const spaced = await app.inject({ method: 'GET', url: '/files/uploads/a%20b%231.png' });
+    expect(spaced.statusCode).toBe(200);
+    expect(spaced.rawPayload.equals(PNG)).toBe(true);
+    const pct = await app.inject({ method: 'GET', url: `/files/uploads/${encodeURIComponent('100%ก.png')}` });
+    expect(pct.statusCode).toBe(200);
+    expect(pct.body).toBe('PCT');
   });
 
   it('serves the web build with SPA fallback when webDistDir is given', async () => {

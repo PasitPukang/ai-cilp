@@ -46,10 +46,19 @@ export interface AppDeps {
   /** Base URL the renderer uses for /files when no queue is given. */
   assetBaseUrl?: string;
   logger?: boolean;
+  /** Port the app is reached on; only Host 127.0.0.1:<port> / localhost:<port> is accepted. Default 5170. */
+  port?: number;
+  /** Per-file multipart limit (tests use a tiny one). Default 300 MB. */
+  maxUploadBytes?: number;
 }
 
 export const MAX_UPLOAD_FILE_BYTES = 300 * 1024 * 1024;
 export const INTERNAL_ERROR_MESSAGE = 'เกิดข้อผิดพลาดในระบบ';
+export const FORBIDDEN_MESSAGE = 'ไม่อนุญาตคำขอนี้';
+export const DEFAULT_PORT = 5170;
+/** Vite dev server for apps/web. */
+const DEV_WEB_PORT = 5173;
+const SAFE_METHODS = new Set(['GET', 'HEAD']);
 const THAI = /[฀-๿]/;
 
 function zodMessage(err: ZodError): string {
@@ -119,6 +128,24 @@ export function buildApp(deps: AppDeps): FastifyInstance {
 
   app.setErrorHandler((err, _req, reply) => sendError(err, reply));
 
+  // Local-only app: a foreign Host means DNS rebinding; a foreign Origin on a write means some
+  // website is posting to us (multipart/form posts need no CORS preflight). Both get 403.
+  const port = deps.port ?? DEFAULT_PORT;
+  const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
+  const allowedOrigins = new Set(
+    [port, DEV_WEB_PORT].flatMap((p) => [`http://127.0.0.1:${p}`, `http://localhost:${p}`]),
+  );
+  app.addHook('onRequest', (req, reply, done) => {
+    const host = (req.headers.host ?? '').toLowerCase();
+    const origin = req.headers.origin?.toLowerCase();
+    const badOrigin = !SAFE_METHODS.has(req.method) && origin !== undefined && !allowedOrigins.has(origin);
+    if (!allowedHosts.has(host) || badOrigin) {
+      reply.code(403).send({ message: FORBIDDEN_MESSAGE });
+      return;
+    }
+    done();
+  });
+
   const webDistDir = deps.webDistDir && fs.existsSync(path.join(deps.webDistDir, 'index.html'))
     ? path.resolve(deps.webDistDir)
     : undefined;
@@ -133,7 +160,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
     reply.code(404).send({ message: url.startsWith('/files') ? 'ไม่พบไฟล์' : 'ไม่พบข้อมูล' });
   });
 
-  app.register(fastifyMultipart, { limits: { fileSize: MAX_UPLOAD_FILE_BYTES } });
+  app.register(fastifyMultipart, { limits: { fileSize: deps.maxUploadBytes ?? MAX_UPLOAD_FILE_BYTES } });
   // Only the reply.sendFile decorator; /files/* picks its folder itself (see routes/files.ts).
   app.register(fastifyStatic, { root: path.resolve(deps.dataDir), serve: false });
   if (webDistDir) {

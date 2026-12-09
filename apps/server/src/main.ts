@@ -30,6 +30,7 @@ const app = buildApp({
   rendersDir: paths.renders,
   framesDir: paths.frames,
   webDistDir: WEB_DIST_DIR,
+  port: PORT,
   logger: true,
 });
 
