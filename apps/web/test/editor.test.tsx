@@ -110,6 +110,17 @@ describe('EpisodeEditor', () => {
 
     await user.type(text, '!');
     expect(screen.getByText('เสียงเก่า')).toBeInTheDocument();
+    expect(screen.queryByText('ยังไม่มีเสียง')).not.toBeInTheDocument();
+  });
+
+  it('a line without audio shows ยังไม่มีเสียง, not เสียงเก่า', async () => {
+    const episode = makeEpisode();
+    delete episode.script.shots[0].lines[0].audio;
+    mockApi(episode);
+    renderEditor();
+
+    expect(await screen.findByText('ยังไม่มีเสียง')).toBeInTheDocument();
+    expect(screen.queryByText('เสียงเก่า')).not.toBeInTheDocument();
   });
 
   it('changing expression autosaves the script once after 800 ms', async () => {

@@ -27,7 +27,8 @@ export function LineCard(p: Props) {
   const { line, shot, characters, readOnly } = p;
   const [showReading, setShowReading] = useState(Boolean(line.reading));
   const speaker = characters[line.speakerId];
-  const stale = p.audioMissing || !speaker || !isAudioFresh(line, speaker.voice);
+  const noAudio = !line.audio;
+  const stale = !noAudio && (p.audioMissing || !speaker || !isAudioFresh(line, speaker.voice));
 
   const setState = (characterId: string, patch: { expression?: Expression; action?: Action }) =>
     p.onChange({ ...line, states: line.states.map((s) => (s.characterId === characterId ? { ...s, ...patch } : s)) });
@@ -53,6 +54,7 @@ export function LineCard(p: Props) {
             </option>
           ))}
         </select>
+        {noAudio && <span className="badge badge-draft">ยังไม่มีเสียง</span>}
         {stale && <span className="badge badge-stale">เสียงเก่า</span>}
         <span className="spacer" />
         <Button variant="ghost" className="btn-sm" loading={p.audioBusy === 'generating'} disabled={!line.text.trim()} onClick={p.onPlay}>
