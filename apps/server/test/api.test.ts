@@ -252,6 +252,25 @@ describe('episodes', () => {
     expect(changed.json()).toMatchObject({ status: 'edited', renderFile: `${e.id}/EP1.mp4` });
   });
 
+  it('PUT, rewrite and line-audio while rendering → 409 and nothing changes', async () => {
+    const e = repos.episodes.update(createEpisode('edited').id, { status: 'rendering' });
+    const ensureLineAudio = vi.fn(async (l: Line, _voice: CharacterVoice) => l);
+    const rewriteEpisode = vi.fn();
+    await start({ services: { ensureLineAudio, rewriteEpisode } });
+    for (const req of [
+      { method: 'PUT' as const, url: `/api/episodes/${e.id}`, payload: { script: script({ text: 'ใหม่' }) } },
+      { method: 'POST' as const, url: `/api/episodes/${e.id}/rewrite`, payload: { idea: 'อื่น' } },
+      { method: 'POST' as const, url: `/api/episodes/${e.id}/lines/l1/audio` },
+    ]) {
+      const res = await app.inject(req);
+      expect(res.statusCode, req.url).toBe(409);
+      expect(res.json()).toEqual({ message: 'กำลังเรนเดอร์ตอนนี้อยู่ รอให้เสร็จก่อนแก้บท' });
+    }
+    expect(rewriteEpisode).not.toHaveBeenCalled();
+    expect(ensureLineAudio).not.toHaveBeenCalled();
+    expect(repos.episodes.get(e.id)).toEqual(e);
+  });
+
   it('POST /episodes/:id/posted without aiLabelConfirmed → 400; before render → 400; done → posted', async () => {
     const draft = createEpisode('draft');
     const done = createEpisode('done');

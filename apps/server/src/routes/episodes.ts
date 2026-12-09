@@ -12,6 +12,15 @@ const RewriteSchema = z.object({ idea: z.string().optional(), pastedResponse: z.
 
 export const AI_LABEL_REQUIRED_MESSAGE = 'กรุณายืนยันว่าติดป้าย AI-generated แล้ว';
 export const NOT_RENDERED_MESSAGE = 'คลิปยังเรนเดอร์ไม่เสร็จ';
+export const RENDERING_MESSAGE = 'กำลังเรนเดอร์ตอนนี้อยู่ รอให้เสร็จก่อนแก้บท';
+
+/** The episode is being rendered, so its script must not change; the API maps it to 409. */
+export class EpisodeRenderingError extends Error {
+  constructor() {
+    super(RENDERING_MESSAGE);
+    this.name = 'EpisodeRenderingError';
+  }
+}
 
 type IdParams = { Params: { id: string } };
 
@@ -40,6 +49,11 @@ export function episodeRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!e) throw new NotFoundError('ไม่พบตอนนี้');
     return e;
   };
+  const getEditableEpisode = (id: string): Episode => {
+    const e = getEpisode(id);
+    if (e.status === 'rendering') throw new EpisodeRenderingError();
+    return e;
+  };
 
   app.get('/episodes', async (req) => repos.episodes.list(ListQuerySchema.parse(req.query ?? {})));
 
@@ -47,7 +61,7 @@ export function episodeRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.put<IdParams>('/episodes/:id', async (req) => {
     const body = UpdateSchema.parse(req.body ?? {});
-    const episode = getEpisode(req.params.id);
+    const episode = getEditableEpisode(req.params.id);
     const patch: Partial<Pick<Episode, 'idea' | 'script' | 'status'>> = {};
     if (body.idea !== undefined) patch.idea = body.idea;
 
@@ -65,7 +79,7 @@ export function episodeRoutes(app: FastifyInstance, ctx: AppContext) {
     }
 
     // An edited draft becomes 'edited'; a rendered clip whose script changed needs a re-render
-    // (renderFile is kept so the old clip stays viewable). A running render keeps its status.
+    // (renderFile is kept so the old clip stays viewable).
     let status: EpisodeStatus = episode.status;
     if (episode.status === 'draft' && (scriptChanged || patch.idea !== undefined)) status = 'edited';
     if ((episode.status === 'done' || episode.status === 'posted') && scriptChanged) status = 'edited';
@@ -86,11 +100,12 @@ export function episodeRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post<IdParams>('/episodes/:id/rewrite', async (req) => {
     const { idea, pastedResponse } = RewriteSchema.parse(req.body ?? {});
+    getEditableEpisode(req.params.id);
     return ctx.services.rewriteEpisode(req.params.id, idea, scriptDeps(), pastedResponse);
   });
 
   app.post<{ Params: { id: string; lineId: string } }>('/episodes/:id/lines/:lineId/audio', async (req) => {
-    const episode = getEpisode(req.params.id);
+    const episode = getEditableEpisode(req.params.id);
     const shot = episode.script.shots.find((s) => s.lines.some((l) => l.id === req.params.lineId));
     const line = shot?.lines.find((l) => l.id === req.params.lineId);
     if (!shot || !line) throw new NotFoundError('ไม่พบบทพูดนี้');
@@ -98,8 +113,8 @@ export function episodeRoutes(app: FastifyInstance, ctx: AppContext) {
     if (!speaker) throw new NotFoundError('ไม่พบตัวละครผู้พูด');
 
     const updated = await ctx.services.ensureLineAudio(line, speaker.voice, audioDeps());
-    // Re-read: synthesis is slow and the episode may have been edited meanwhile.
-    const latest = getEpisode(episode.id);
+    // Re-read: synthesis is slow and the episode may have been edited or queued meanwhile.
+    const latest = getEditableEpisode(episode.id);
     const script: Script = {
       ...latest.script,
       shots: latest.script.shots.map((s) => ({
