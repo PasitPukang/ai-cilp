@@ -5,6 +5,7 @@ import { api, errorMessage, usePasteFlow } from '../api';
 import { Button } from '../components/Button';
 import { PastePrompt } from '../components/PastePrompt';
 import { StatusBadge } from '../components/StatusBadge';
+import { readLastSeries, saveLastSeries } from '../lastSeries';
 import { useToast } from '../toast';
 
 type RenderJob = {
@@ -17,29 +18,12 @@ type RenderJob = {
   error?: string;
 };
 
-const LAST_SERIES_KEY = 'clip.lastSeriesId';
 const POLL_MS = 3000;
 
 function localToday(): string {
   const d = new Date();
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
-
-function readLastSeries(): string | null {
-  try {
-    return localStorage.getItem(LAST_SERIES_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function saveLastSeries(id: string) {
-  try {
-    localStorage.setItem(LAST_SERIES_KEY, id);
-  } catch {
-    /* storage unavailable: choice just is not remembered */
-  }
 }
 
 function RenderQueuePanel({ jobs }: { jobs: RenderJob[] }) {

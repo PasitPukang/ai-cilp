@@ -1,4 +1,4 @@
-import type { Action, Camera, Effect, Expression, Shot, Slot } from '@clip/core';
+import type { Action, AzureThaiVoice, Camera, Effect, Expression, Shot, Slot } from '@clip/core';
 
 export const EXPRESSION_LABEL: Record<Expression, string> = {
   normal: 'ปกติ',
@@ -38,3 +38,9 @@ export const SLOT_LABEL: Record<Slot, string> = { left: 'ซ้าย', center: 
 
 type Facing = Shot['characters'][number]['facing'];
 export const FACING_LABEL: Record<Facing, string> = { left: 'หันซ้าย', right: 'หันขวา' };
+
+export const VOICE_LABEL: Record<AzureThaiVoice, string> = {
+  'th-TH-PremwadeeNeural': 'เปรมวดี (หญิง)',
+  'th-TH-NiwatNeural': 'นิวัฒน์ (ชาย)',
+  'th-TH-AcharaNeural': 'อัจฉรา (หญิง)',
+};

@@ -6,3 +6,4 @@ export * from './placeholders';
 export * from './camera';
 export { Episode, calculateEpisodeMetadata, stateAt, type EpisodeRenderProps } from './Episode';
 export { DEFAULT_EPISODE_PROPS } from './defaultEpisode';
+export { Background, type BackgroundProps } from './Background';

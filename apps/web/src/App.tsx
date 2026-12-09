@@ -3,6 +3,7 @@ import { NavLink, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from './toast';
 import { Today } from './pages/Today';
 import { Settings } from './pages/Settings';
+import { Series } from './pages/Series';
 
 const icon = (d: ReactNode) => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -10,8 +11,14 @@ const icon = (d: ReactNode) => (
   </svg>
 );
 
-// The editor pulls in the video player; load it only when an episode is opened.
+// These pages pull in the video library/player; load them only when opened.
 const EpisodeEditor = lazy(() => import('./pages/EpisodeEditor').then((m) => ({ default: m.EpisodeEditor })));
+const Backgrounds = lazy(() => import('./pages/Backgrounds').then((m) => ({ default: m.Backgrounds })));
+const Characters = lazy(() => import('./pages/Characters').then((m) => ({ default: m.Characters })));
+
+const Lazy = ({ children }: { children: ReactNode }) => (
+  <Suspense fallback={<div className="page muted">กำลังโหลด…</div>}>{children}</Suspense>
+);
 
 const NAV: { to: string; label: string; icon: ReactNode }[] = [
   { to: '/', label: 'วันนี้', icon: icon(<><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>) },
@@ -20,15 +27,6 @@ const NAV: { to: string; label: string; icon: ReactNode }[] = [
   { to: '/backgrounds', label: 'ฉากหลัง', icon: icon(<><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 16l5-5 4 4 3-3 6 6" /></>) },
   { to: '/settings', label: 'ตั้งค่า', icon: icon(<><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>) },
 ];
-
-function ComingSoon({ title }: { title: string }) {
-  return (
-    <div className="page">
-      <h1>{title}</h1>
-      <div className="card empty">หน้านี้กำลังสร้าง</div>
-    </div>
-  );
-}
 
 export function App() {
   return (
@@ -49,14 +47,15 @@ export function App() {
             <Route
               path="/episodes/:id"
               element={
-                <Suspense fallback={<div className="page muted">กำลังโหลด…</div>}>
+                <Lazy>
                   <EpisodeEditor />
-                </Suspense>
+                </Lazy>
               }
             />
-            <Route path="/series" element={<ComingSoon title="ซีรีส์" />} />
-            <Route path="/characters" element={<ComingSoon title="ตัวละคร" />} />
-            <Route path="/backgrounds" element={<ComingSoon title="ฉากหลัง" />} />
+            <Route path="/series" element={<Series />} />
+            <Route path="/characters" element={<Lazy><Characters /></Lazy>} />
+            <Route path="/characters/:id" element={<Lazy><Characters /></Lazy>} />
+            <Route path="/backgrounds" element={<Lazy><Backgrounds /></Lazy>} />
             <Route path="/settings" element={<Settings />} />
           </Routes>
         </main>
