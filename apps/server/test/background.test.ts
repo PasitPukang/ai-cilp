@@ -6,7 +6,7 @@ import { openDb } from '../src/db/db';
 import { createRepos } from '../src/db/repos';
 import { GenerationError } from '../src/llm/generateValidated';
 import type { LlmClient, LlmRequest } from '../src/llm/types';
-import { buildBackgroundPrompt, generateBackground, uploadBackground } from '../src/services/backgroundService';
+import { UploadError, buildBackgroundPrompt, generateBackground, uploadBackground } from '../src/services/backgroundService';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(16)]);
@@ -90,18 +90,26 @@ describe('generateBackground', () => {
 describe('buildBackgroundPrompt', () => {
   it('states geometry, layering and the shared SVG rules', () => {
     const p = buildBackgroundPrompt('ห้องครัว');
-    for (const s of ['1300', '1920', '1750', 'far', 'mid', 'near', '300', '1600', '900', 'ห้องครัว', 'ใช้เฉพาะ element:']) {
+    for (const s of ['1300', '1920', '1750', 'far', 'mid', 'near', '150', '1150', '900', 'ห้องครัว', 'ใช้เฉพาะ element:']) {
       expect(p).toContain(s);
     }
+    expect(p).not.toContain('1600');
   });
 });
 
 describe('uploadBackground', () => {
   it('upload .gif rejected with Thai message', async () => {
     const { deps, repos } = mk();
-    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.gif', data: PNG } }, deps)).rejects.toThrow(REJECT);
+    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.gif', data: PNG } }, deps)).rejects.toBeInstanceOf(UploadError);
     expect(repos.backgrounds.list()).toHaveLength(0);
     expect(fs.readdirSync(uploadsDir)).toEqual([]);
+  });
+
+  it('UploadError carries the Thai message and name', async () => {
+    const { deps } = mk();
+    const err = await uploadBackground({ name: 'a', tags: [], file: { filename: 'a.gif', data: PNG } }, deps).catch((e) => e);
+    expect(err).toBeInstanceOf(UploadError);
+    expect(err).toMatchObject({ name: 'UploadError', message: REJECT });
   });
 
   it('upload .png stored under uploads with uuid name', async () => {
@@ -122,16 +130,16 @@ describe('uploadBackground', () => {
 
   it('rejects content that does not match the extension', async () => {
     const { deps } = mk();
-    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.png', data: JPG } }, deps)).rejects.toThrow(REJECT);
-    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.jpg', data: PNG } }, deps)).rejects.toThrow(REJECT);
-    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.png', data: Buffer.from('<svg/>') } }, deps)).rejects.toThrow(REJECT);
+    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.png', data: JPG } }, deps)).rejects.toBeInstanceOf(UploadError);
+    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.jpg', data: PNG } }, deps)).rejects.toBeInstanceOf(UploadError);
+    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.png', data: Buffer.from('<svg/>') } }, deps)).rejects.toBeInstanceOf(UploadError);
     expect(fs.readdirSync(uploadsDir)).toEqual([]);
   });
 
   it('rejects files over 15MB', async () => {
     const { deps } = mk();
     const big = Buffer.concat([PNG, Buffer.alloc(15 * 1024 * 1024)]);
-    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.png', data: big } }, deps)).rejects.toThrow('ไฟล์ใหญ่เกิน 15MB');
+    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.png', data: big } }, deps)).rejects.toThrow(new UploadError('ไฟล์ใหญ่เกิน 15MB'));
   });
 
   it('never uses the client filename on disk', async () => {

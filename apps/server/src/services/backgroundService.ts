@@ -15,6 +15,14 @@ export interface BackgroundDeps {
   uploadsDir: string;
 }
 
+/** Upload validation failure; message is Thai and safe to show. The API layer maps it to 400. */
+export class UploadError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'UploadError';
+  }
+}
+
 export const UNSUPPORTED_IMAGE_MESSAGE = 'รองรับเฉพาะไฟล์ PNG หรือ JPG';
 export const IMAGE_TOO_LARGE_MESSAGE = 'ไฟล์ใหญ่เกิน 15MB';
 export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
@@ -49,7 +57,7 @@ export function buildBackgroundPrompt(description: string): string {
     '## ชั้นของภาพ',
     '- far = ท้องฟ้า / ผนังด้านหลัง เต็มพื้นที่ 1300×1920',
     '- mid = ฉากหลักและเฟอร์นิเจอร์ที่ตัวละครอยู่ด้วย',
-    '- near = ของประกอบด้านหน้าไม่กี่ชิ้น วางชิดขอบภาพเป็นหลัก ชั้นนี้ต้องโปร่งใสเกือบทั้งหมด ต้องเว้นพื้นที่กลางภาพ x 300–1600, y 900–1750 ให้ว่างเปล่า เพื่อให้เห็นตัวละคร',
+    '- near = ของประกอบด้านหน้าไม่กี่ชิ้น วางชิดขอบภาพเป็นหลัก ชั้นนี้ต้องโปร่งใสเกือบทั้งหมด ต้องเว้นพื้นที่กลางภาพ x 150–1150, y 900–1750 ให้ว่างเปล่า เพื่อให้เห็นตัวละคร',
     '',
     '## สไตล์',
     '- การ์ตูนสีเรียบ (flat color) เส้นขอบหนาสีเข้ม เหมือนตัวละคร: stroke="#222" stroke-width 6-8',
@@ -87,9 +95,9 @@ export async function uploadBackground(
 ): Promise<Background> {
   const ext = path.extname(input.file.filename).toLowerCase();
   const kind = ext === '.png' ? 'png' : ext === '.jpg' || ext === '.jpeg' ? 'jpg' : undefined;
-  if (!kind) throw new Error(UNSUPPORTED_IMAGE_MESSAGE);
-  if (input.file.data.length > MAX_UPLOAD_BYTES) throw new Error(IMAGE_TOO_LARGE_MESSAGE);
-  if (!startsWith(input.file.data, kind === 'png' ? PNG_MAGIC : JPEG_MAGIC)) throw new Error(UNSUPPORTED_IMAGE_MESSAGE);
+  if (!kind) throw new UploadError(UNSUPPORTED_IMAGE_MESSAGE);
+  if (input.file.data.length > MAX_UPLOAD_BYTES) throw new UploadError(IMAGE_TOO_LARGE_MESSAGE);
+  if (!startsWith(input.file.data, kind === 'png' ? PNG_MAGIC : JPEG_MAGIC)) throw new UploadError(UNSUPPORTED_IMAGE_MESSAGE);
 
   const imageFile = `${randomUUID()}.${kind}`;
   fs.mkdirSync(deps.uploadsDir, { recursive: true });
