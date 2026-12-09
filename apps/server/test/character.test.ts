@@ -54,6 +54,8 @@ describe('sanitizeSvgFragment', () => {
     expect(sanitizeSvgFragment('')).toBe('');
     const ok = '<path fill="rgb(1,2,3)" style="fill:url(#a);stroke:#222;stroke-width:6;stop-color:hsla(0,0%,0%,.5);opacity:.5;"/><g><title>&amp;&#x41;&#66;</title></g>';
     expect(sanitizeSvgFragment(ok)).toBe(ok);
+    const ok2 = '<g transform="translate(1,2) rotate(3) scale(2) matrix(1 0 0 1 0 0) skewX(1) skewY(2)" clip-path="url(#c)" mask="none"><title>&#x41;&#x42;</title></g><path d="M0 0 L5 5" points="1,2 3,4" fill="none"/>';
+    expect(sanitizeSvgFragment(ok2)).toBe(ok2);
     const g = '<defs><linearGradient id="a"><stop offset="0" stop-color="#fff"/></linearGradient></defs><rect width="1" height="1" fill="url(#a)" style="stroke:#222"/>';
     expect(sanitizeSvgFragment(g)).toBe(g);
   });
@@ -111,6 +113,16 @@ describe('sanitizeSvgFragment', () => {
     ['style property not allowlisted', '<path style="cursor:pointer"/>'],
     ['style quoted value', '<path style="fill:\'red\'"/>'],
     ['style unknown function', '<path style="fill:var(--x)"/>'],
+    ['mask image-set', `<rect mask="image-set('http://evil/x.png' 1x)"/>`],
+    ['mask gradient', '<rect mask="linear-gradient(red,blue)"/>'],
+    ['mask url+extra', '<rect mask="url(#a) url(#b)"/>'],
+    ['fill image-set', `<rect fill="image-set('http://evil/x.png' 1x)"/>`],
+    ['fill unquoted image-set', '<rect fill="image-set(x 1x)"/>'],
+    ['clip-path path()', `<rect clip-path="path('M0 0')"/>`],
+    ['clip-path inset', '<rect clip-path="inset(0)"/>'],
+    ['transform unknown fn', '<g transform="translate(1) foo(2)"/>'],
+    ['uppercase AMP', '<g><title>&AMP;</title></g>'],
+    ['uppercase LT', '<g><title>&LT;</title></g>'],
     ['style bare token', '<path style="fill"/>'],
   ])('rejects %s', (_n, frag) => {
     expect(() => sanitizeSvgFragment(frag)).toThrow(SvgRejectedError);
@@ -150,6 +162,7 @@ describe('buildCharacterPrompt', () => {
     const p = buildCharacterPrompt({ description: 'หมูน้อยใส่แว่น' });
     for (const s of ['400', '800', 'arm_l_upper', 'หมูน้อยใส่แว่น', 'crying', 'stroke-width', '#222']) expect(p).toContain(s);
     expect(p).toContain('[200,420]');
+    for (const s of ['stroke-dasharray', 'stop-opacity', 'rgba', 'คอมเมนต์', 'image-set']) expect(p).toContain(s);
   });
   it('includes previous rig and instruction for revisions', () => {
     const p = buildCharacterPrompt({ description: 'x', previous: rig(), instruction: 'ทำหูให้ใหญ่ขึ้น' });

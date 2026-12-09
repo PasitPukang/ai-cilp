@@ -61,6 +61,17 @@ function checkValue(attr: string, raw: string): void {
   for (const m of value.matchAll(/url\(\s*(['"]?)\s*([^)]*)/gi)) {
     if (!m[2].trim().startsWith('#')) throw new SvgRejectedError(`url() to a non-# target in attribute ${attr}`);
   }
+  if (attr === 'mask' || attr === 'clip-path') {
+    if (!/^(none|url\(\s*#[^)\s'"]+\s*\))$/.test(value.trim())) {
+      throw new SvgRejectedError(`attribute ${attr} must be none or url(#id)`);
+    }
+  } else if (attr === 'transform' || attr === 'gradientTransform') {
+    for (const m of value.matchAll(/([a-z][a-z0-9-]*)\s*\(/gi)) {
+      if (!TRANSFORM_FUNCTIONS.has(m[1])) throw new SvgRejectedError(`function ${m[1]}() is not allowed in attribute ${attr}`);
+    }
+  } else if (!UNCHECKED_VALUE_ATTRIBUTES.has(attr) && attr !== 'style') {
+    checkCssValue(attr, value);
+  }
   if (attr === 'style') {
     if (squashed.includes('@import')) throw new SvgRejectedError('@import in attribute style');
     if (squashed.includes('expression(')) throw new SvgRejectedError('expression() in attribute style');
@@ -70,11 +81,23 @@ function checkValue(attr: string, raw: string): void {
   }
 }
 
-const ALLOWED_STYLE_PROPERTIES: ReadonlySet<string> = new Set([
+export const ALLOWED_STYLE_PROPERTIES: ReadonlySet<string> = new Set([
   'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin',
   'stroke-dasharray', 'stroke-opacity', 'opacity', 'stop-color', 'stop-opacity',
 ]);
 const ALLOWED_CSS_FUNCTIONS = new Set(['url', 'rgb', 'rgba', 'hsl', 'hsla']);
+
+const TRANSFORM_FUNCTIONS = new Set(['translate', 'rotate', 'scale', 'matrix', 'skewX', 'skewY']);
+// Geometry/identifier attributes whose values are not CSS values.
+const UNCHECKED_VALUE_ATTRIBUTES = new Set(['d', 'points', 'id']);
+
+/** Presentation-attribute values: unquoted, and only safe functions (no image-set(), path(), ...). */
+function checkCssValue(attr: string, val: string): void {
+  if (/['"]/.test(val)) throw new SvgRejectedError(`quoted value in attribute ${attr}`);
+  for (const m of val.matchAll(/([a-z][a-z0-9-]*)\s*\(/gi)) {
+    if (!ALLOWED_CSS_FUNCTIONS.has(m[1].toLowerCase())) throw new SvgRejectedError(`CSS function ${m[1]}() is not allowed in attribute ${attr}`);
+  }
+}
 
 /** style="" may only set paint/stroke properties, with unquoted values and safe functions. */
 function checkStyle(value: string): void {
@@ -130,7 +153,7 @@ export function sanitizeSvgFragment(fragment: string): string {
     throw new SvgRejectedError('comments, DOCTYPE, CDATA and processing instructions are not allowed');
   }
   // Only XML's predefined and numeric references; named HTML references (&lpar; &colon; ...) hide payloads.
-  if (/&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/i.test(fragment)) {
+  if (/&(?!(amp|lt|gt|quot|apos|#\d+|#[xX][0-9a-fA-F]+);)/.test(fragment)) {
     throw new SvgRejectedError('unsupported character reference (only &amp; &lt; &gt; &quot; &apos; and numeric)');
   }
   const wrapped = WRAP_OPEN + fragment + WRAP_CLOSE;
