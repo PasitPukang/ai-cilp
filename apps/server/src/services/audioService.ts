@@ -13,7 +13,8 @@ export interface AudioDeps {
 }
 
 export async function ensureLineAudio(line: Line, voice: CharacterVoice, deps: AudioDeps): Promise<Line> {
-  if (isAudioFresh(line, voice)) return line;
+  // Fresh only if the hash matches and the wav is still on disk (it may have been deleted).
+  if (isAudioFresh(line, voice) && fs.existsSync(path.join(deps.audioDir, line.audio!.file))) return line;
 
   const hash = audioHash(line, voice);
   const file = `${hash}.wav`;

@@ -6,11 +6,14 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",
     "@clip/core": "*",
+    "@clip/video": "*",
+    "@remotion/bundler": "^4.0.549",
+    "@remotion/renderer": "^4.0.549",
     "better-sqlite3": "^13.2.0",
-    "fast-xml-parser": "^5.12.1"
+    "fast-xml-parser": "^5.12.1",
+    "ffmpeg-static": "^5.3.0"
   },
   "devDependencies": {
-    "@clip/video": "^0.1.0",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.0.0"
   }

@@ -88,6 +88,16 @@ describe('ensureLineAudio', () => {
     expect(edited.audio?.hash).not.toBe(first.audio?.hash);
   });
 
+  it('re-synthesizes a line whose hash matches but whose wav file was deleted', async () => {
+    const fetchImpl = okFetch();
+    const first = await ensureLineAudio(line(), voice, deps(fetchImpl));
+    fs.rmSync(path.join(audioDir, first.audio!.file));
+    const again = await ensureLineAudio(first, voice, deps(fetchImpl));
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(again.audio?.hash).toBe(first.audio?.hash);
+    expect(fs.existsSync(path.join(audioDir, first.audio!.file))).toBe(true);
+  });
+
   it('reuses a cached wav file without calling fetch', async () => {
     const hash = audioHash(line(), voice);
     fs.writeFileSync(path.join(audioDir, `${hash}.wav`), wavBytes());
