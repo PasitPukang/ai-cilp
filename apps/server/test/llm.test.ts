@@ -79,6 +79,9 @@ describe('buildClaudeCommand', () => {
       shell: false,
     });
   });
+  it('doubles trailing backslashes before the closing quote on win32', () => {
+    expect(buildClaudeCommand(['C:\\dir\\'], 'win32').args).toEqual(['"C:\\dir\\\\"']);
+  });
   it('quotes every arg on win32 and uses a shell', () => {
     const r = buildClaudeCommand(['-p', '--tools', '', 'C:\\My Dir\\a"b'], 'win32');
     expect(r.shell).toBe(true);
@@ -123,6 +126,21 @@ describe('claudeCli', () => {
     await expect(createClaudeCli({ spawnImpl: impl }).complete({ prompt: 'x' })).rejects.toBeInstanceOf(
       LlmUnavailableError,
     );
+  });
+
+  it('real unsigned-CLI output → LlmUnavailableError with Thai sign-in message', async () => {
+    const captured = JSON.stringify({
+      type: 'result',
+      subtype: 'success',
+      is_error: true,
+      result:
+        "Authentication error · Claude Code isn't signed in inside this container, so a retry won't help · Do the work with your own tools or subagents instead",
+      terminal_reason: 'api_error',
+    });
+    const { impl } = fakeSpawn({ stdout: captured, code: 1 });
+    const p = createClaudeCli({ spawnImpl: impl }).complete({ prompt: 'x' });
+    await expect(p).rejects.toBeInstanceOf(LlmUnavailableError);
+    await expect(p).rejects.toThrow('Claude Code ยังไม่ได้ล็อกอิน กรุณาเปิดเทอร์มินัลแล้วพิมพ์ claude เพื่อล็อกอินก่อน');
   });
 
   it('non-zero exit without JSON → LlmUnavailableError carrying stderr', async () => {

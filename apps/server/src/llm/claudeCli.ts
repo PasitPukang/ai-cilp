@@ -11,7 +11,7 @@ export function buildClaudeCommand(
   if (platform === 'win32') {
     return {
       command: 'claude',
-      args: args.map((a) => `"${a.replace(/"/g, '\\"')}"`),
+      args: args.map((a) => `"${a.replace(/"/g, '\\"').replace(/\\+$/, (m) => m + m)}"`),
       shell: true,
     };
   }
@@ -22,8 +22,8 @@ function classify(text: string): Error {
   if (/usage limit|rate limit|quota/i.test(text)) {
     return new LlmQuotaError('โควตา Claude ของแพ็กเกจเต็มชั่วคราว');
   }
-  if (/login|authenticate/i.test(text)) {
-    return new LlmUnavailableError('Claude ยังไม่ได้ล็อกอิน กรุณาล็อกอิน Claude Code ก่อน');
+  if (/log ?in|sign(ed)? ?in|authenticat|unauthori[sz]ed|\b401\b/i.test(text)) {
+    return new LlmUnavailableError('Claude Code ยังไม่ได้ล็อกอิน กรุณาเปิดเทอร์มินัลแล้วพิมพ์ claude เพื่อล็อกอินก่อน');
   }
   return new LlmUnavailableError(`Claude ตอบกลับผิดพลาด: ${text.trim().slice(0, 300)}`);
 }
