@@ -66,6 +66,29 @@ function checkValue(attr: string, raw: string): void {
     if (squashed.includes('expression(')) throw new SvgRejectedError('expression() in attribute style');
     if (value.includes('\\')) throw new SvgRejectedError('CSS escape in attribute style');
     if (value.includes('/*')) throw new SvgRejectedError('CSS comment in attribute style');
+    checkStyle(value);
+  }
+}
+
+const ALLOWED_STYLE_PROPERTIES: ReadonlySet<string> = new Set([
+  'fill', 'fill-opacity', 'fill-rule', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin',
+  'stroke-dasharray', 'stroke-opacity', 'opacity', 'stop-color', 'stop-opacity',
+]);
+const ALLOWED_CSS_FUNCTIONS = new Set(['url', 'rgb', 'rgba', 'hsl', 'hsla']);
+
+/** style="" may only set paint/stroke properties, with unquoted values and safe functions. */
+function checkStyle(value: string): void {
+  for (const decl of value.split(';')) {
+    if (decl.trim() === '') continue;
+    const colon = decl.indexOf(':');
+    if (colon < 0) throw new SvgRejectedError('malformed declaration in attribute style');
+    const prop = decl.slice(0, colon).trim().toLowerCase();
+    const val = decl.slice(colon + 1);
+    if (!ALLOWED_STYLE_PROPERTIES.has(prop)) throw new SvgRejectedError(`style property ${prop} is not allowed`);
+    if (/['"]/.test(val)) throw new SvgRejectedError('quoted value in attribute style');
+    for (const m of val.matchAll(/([a-z][a-z0-9-]*)\s*\(/gi)) {
+      if (!ALLOWED_CSS_FUNCTIONS.has(m[1].toLowerCase())) throw new SvgRejectedError(`CSS function ${m[1]}() is not allowed in style`);
+    }
   }
 }
 
@@ -101,8 +124,14 @@ function walk(nodes: unknown, parent: string | null): void {
  * Returns the fragment unchanged when clean, otherwise throws SvgRejectedError.
  */
 export function sanitizeSvgFragment(fragment: string): string {
-  if (/<!(doctype|entity)|<!\[cdata\[|<\?/i.test(fragment)) {
-    throw new SvgRejectedError('DOCTYPE/ENTITY/CDATA/processing instruction is not allowed');
+  // Comments are rejected too: XML and HTML disagree on where a comment ends (`<!-->`, `--!>`),
+  // so a "comment" can hide markup that a browser would execute.
+  if (fragment.includes('<!') || fragment.includes('<?')) {
+    throw new SvgRejectedError('comments, DOCTYPE, CDATA and processing instructions are not allowed');
+  }
+  // Only XML's predefined and numeric references; named HTML references (&lpar; &colon; ...) hide payloads.
+  if (/&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);)/i.test(fragment)) {
+    throw new SvgRejectedError('unsupported character reference (only &amp; &lt; &gt; &quot; &apos; and numeric)');
   }
   const wrapped = WRAP_OPEN + fragment + WRAP_CLOSE;
   const valid = XMLValidator.validate(wrapped);

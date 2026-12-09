@@ -52,6 +52,8 @@ describe('sanitizeSvgFragment', () => {
     const f = '<circle cx="1" cy="1" r="2" fill="#000"/>';
     expect(sanitizeSvgFragment(f)).toBe(f);
     expect(sanitizeSvgFragment('')).toBe('');
+    const ok = '<path fill="rgb(1,2,3)" style="fill:url(#a);stroke:#222;stroke-width:6;stop-color:hsla(0,0%,0%,.5);opacity:.5;"/><g><title>&amp;&#x41;&#66;</title></g>';
+    expect(sanitizeSvgFragment(ok)).toBe(ok);
     const g = '<defs><linearGradient id="a"><stop offset="0" stop-color="#fff"/></linearGradient></defs><rect width="1" height="1" fill="url(#a)" style="stroke:#222"/>';
     expect(sanitizeSvgFragment(g)).toBe(g);
   });
@@ -59,7 +61,7 @@ describe('sanitizeSvgFragment', () => {
   it.each([
     ['script', '<script>alert(1)</script>'],
     ['onclick', '<rect onclick="x"/>'],
-    ['a', '<a href="https://x"></a>'],
+    ['element <a>', '<a href="https://x"></a>'],
     ['foreignObject', '<foreignObject/>'],
     ['image', '<image href="http://x/a.png"/>'],
     ['use', '<use href="http://x#a"/>'],
@@ -95,6 +97,21 @@ describe('sanitizeSvgFragment', () => {
     ['stray text', '<g>hello</g>'],
     ['unknown attribute', '<g data-x="1"/>'],
     ['svg inside', '<svg><g/></svg>'],
+    ['html-comment bypass 1', '<!--><img src=x onerror=alert(1)>-->'],
+    ['html-comment bypass 2', '<g/><!-- --!><image href="x" onerror="alert(1)"/> --><g/>'],
+    ['html-comment bypass 3', '<!--><a href="javascript:alert(1)">x</a>-->'],
+    ['plain comment', '<g/><!-- hi --><g/>'],
+    ['CDATA', '<g><![CDATA[x]]></g>'],
+    ['named ref lpar in style', '<path style="cursor:url&lpar;http://169.254.169.254/x.png&rpar;,auto"/>'],
+    ['named ref lpar in fill', '<path fill="url&lpar;http://evil.example/x.svg#a)"/>'],
+    ['named ref bsol in style', '<path style="fill:&bsol;75rl(http://evil.example/x)"/>'],
+    ['named ref colon', '<path fill="javascript&colon;alert(1)"/>'],
+    ['bare ampersand', '<path fill="a&b"/>'],
+    ['image-set in style', "<path style=\"cursor:image-set('http://evil.example/x.png' 1x),auto\"/>"],
+    ['style property not allowlisted', '<path style="cursor:pointer"/>'],
+    ['style quoted value', '<path style="fill:\'red\'"/>'],
+    ['style unknown function', '<path style="fill:var(--x)"/>'],
+    ['style bare token', '<path style="fill"/>'],
   ])('rejects %s', (_n, frag) => {
     expect(() => sanitizeSvgFragment(frag)).toThrow(SvgRejectedError);
   });
@@ -158,6 +175,13 @@ describe('generateCharacter', () => {
     expect(calls).toHaveLength(2);
     expect(calls[1].prompt).toContain('bones.head.svg');
     expect(calls[1].prompt).toContain('script');
+  });
+
+  it('rejects a comment-parser-differential payload in a bone svg and saves nothing', async () => {
+    const bad = JSON.stringify(rig({ headSvg: '<!--><img src=x onerror=alert(1)>-->' }));
+    const { repos, llm } = setup([bad, bad, bad]);
+    await expect(generateCharacter(input, { repos, llm })).rejects.toBeInstanceOf(GenerationError);
+    expect(repos.characters.list()).toHaveLength(0);
   });
 
   it('rejects after retries when the rig keeps a script tag, saving nothing', async () => {
