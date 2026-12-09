@@ -126,9 +126,15 @@ const defaultRenderMedia: RenderMediaFn = async (opts) => {
   return renderMedia(opts);
 };
 
-const defaultConcat: ConcatFn = async (inputs, output) => {
+/** Absolute path of the bundled ffmpeg-static binary. */
+export async function resolveFfmpegPath(): Promise<string> {
   const ffmpegPath = (await import('ffmpeg-static')).default as unknown as string | null;
   if (!ffmpegPath) throw new Error('ไม่พบ ffmpeg สำหรับรวมไฟล์วิดีโอ');
+  return ffmpegPath;
+}
+
+const defaultConcat: ConcatFn = async (inputs, output) => {
+  const ffmpegPath = await resolveFfmpegPath();
   return ffmpegConcat(ffmpegPath)(inputs, output);
 };
 

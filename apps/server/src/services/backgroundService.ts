@@ -7,6 +7,7 @@ import type { Repos } from '../db/repos';
 import { generateValidated } from '../llm/generateValidated';
 import type { LlmClient } from '../llm/types';
 import { svgRuleLines } from '../svg/promptRules';
+import { UploadError } from './uploadError';
 import { SvgRejectedError, sanitizeSvgFragment } from '../svg/sanitize';
 
 export interface BackgroundDeps {
@@ -15,13 +16,7 @@ export interface BackgroundDeps {
   uploadsDir: string;
 }
 
-/** Upload validation failure; message is Thai and safe to show. The API layer maps it to 400. */
-export class UploadError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = 'UploadError';
-  }
-}
+export { UploadError };
 
 export const UNSUPPORTED_IMAGE_MESSAGE = 'รองรับเฉพาะไฟล์ PNG หรือ JPG';
 export const IMAGE_TOO_LARGE_MESSAGE = 'ไฟล์ใหญ่เกิน 15MB';
