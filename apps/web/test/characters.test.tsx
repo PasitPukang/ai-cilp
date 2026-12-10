@@ -254,6 +254,35 @@ describe('Series', () => {
     expect((form.get('file') as File).name).toBe('clip.mp4');
   });
 
+  it('ignores a finished analysis when another series was selected meanwhile', async () => {
+    const other = { ...series, id: 's2', name: 'ซีรีส์อื่น', styleGuide: 'สไตล์ของอีกเรื่อง' };
+    let finish!: (r: Response) => void;
+    mockApi({
+      'GET /api/series': () => json([series, other]),
+      'POST /api/series/s1/reference': () => new Promise<Response>((r) => (finish = r)) as unknown as Response,
+    });
+    const user = userEvent.setup();
+    renderAt('/series');
+
+    await user.upload(await screen.findByLabelText('วิเคราะห์คลิปอ้างอิง'), new File(['v'], 'clip.mp4', { type: 'video/mp4' }));
+    await user.selectOptions(screen.getByRole('combobox'), 's2');
+    expect(screen.getByLabelText('แนวทางสไตล์')).toHaveValue('สไตล์ของอีกเรื่อง');
+    finish(json({ styleGuide: 'ผลวิเคราะห์ของ s1' }));
+    await waitFor(() => expect(screen.queryByText(/กำลังวิเคราะห์…/)).not.toBeInTheDocument());
+    expect(screen.getByLabelText('แนวทางสไตล์')).toHaveValue('สไตล์ของอีกเรื่อง');
+    // the result still belongs to s1: switching back shows it
+    await user.selectOptions(screen.getByRole('combobox'), 's1');
+    expect(screen.getByLabelText('แนวทางสไตล์')).toHaveValue('ผลวิเคราะห์ของ s1');
+  });
+
+  it('shows a saved font size above the cap clamped to 90, with the slider max at 90', async () => {
+    mockApi({ 'GET /api/series': () => json([{ ...series, subtitleStyle: { fontSize: 120, topPx: 260 } }]) });
+    renderAt('/series');
+    const slider = await screen.findByLabelText('ขนาดตัวอักษร');
+    expect(slider).toHaveAttribute('max', '90');
+    expect(slider).toHaveValue('90');
+  });
+
   it('saves membership and subtitle style with PUT', async () => {
     const calls = mockApi({
       'GET /api/series': () => json([series]),

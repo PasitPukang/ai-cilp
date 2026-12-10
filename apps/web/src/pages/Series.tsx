@@ -80,6 +80,8 @@ export function Series() {
   const [analyzing, setAnalyzing] = useState(false);
   const [creating, setCreating] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const seriesIdRef = useRef('');
+  seriesIdRef.current = seriesId;
   const ids = { name: useId(), bible: useId(), style: useId(), caption: useId(), size: useId(), top: useId(), ref: useId() };
 
   useEffect(() => {
@@ -132,11 +134,13 @@ export function Series() {
     if (!file) return;
     const form = new FormData();
     form.set('file', file);
+    const startedFor = seriesId; // analysis can take minutes; the user may switch series meanwhile
     setAnalyzing(true);
     try {
-      const { styleGuide } = await api.post<{ styleGuide: string }>(`/api/series/${seriesId}/reference`, form);
-      update({ styleGuide });
-      setList((l) => l?.map((x) => (x.id === seriesId ? { ...x, styleGuide } : x)) ?? l);
+      const { styleGuide } = await api.post<{ styleGuide: string }>(`/api/series/${startedFor}/reference`, form);
+      // The server already stored it on the series it was started for; only touch the open draft if that is still open.
+      if (seriesIdRef.current === startedFor) update({ styleGuide });
+      setList((l) => l?.map((x) => (x.id === startedFor ? { ...x, styleGuide } : x)) ?? l);
       notify('success', 'อัปเดตแนวทางสไตล์จากคลิปอ้างอิงแล้ว');
     } catch (e) {
       notify('error', errorMessage(e));

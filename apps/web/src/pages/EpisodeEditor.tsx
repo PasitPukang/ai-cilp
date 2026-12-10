@@ -39,7 +39,10 @@ export function EpisodeEditor() {
   const [generatingAll, setGeneratingAll] = useState(false);
   const paste = usePasteFlow<Episode>();
 
-  const readOnly = episode?.status === 'rendering';
+  const rendering = episode?.status === 'rendering';
+  // While a rewrite is in flight the script is about to be replaced: lock inputs and Render too,
+  // otherwise a render could start on the old script and finish against the new one.
+  const readOnly = rendering || rewriting;
   const markRendering = useCallback(() => setEpisode((e) => (e ? { ...e, status: 'rendering' } : e)), []);
 
   const save = useCallback(
@@ -199,9 +202,11 @@ export function EpisodeEditor() {
             </Button>
           </div>
           <p className={`save-status save-${readOnly ? 'locked' : status.state}`} role={status.state === 'error' ? 'alert' : 'status'}>
-            {readOnly
+            {rendering
               ? `🔒 ${RENDERING_MESSAGE}`
-              : status.state === 'saving'
+              : rewriting
+                ? 'กำลังเขียนบทใหม่…'
+                : status.state === 'saving'
                 ? 'กำลังบันทึก…'
                 : status.state === 'error'
                   ? status.error

@@ -169,6 +169,29 @@ describe('EpisodeEditor', () => {
     expect(await screen.findByDisplayValue('บทใหม่')).toBeInTheDocument();
   });
 
+  it('while a rewrite is in flight the render button and inputs are locked', async () => {
+    mockApi(makeEpisode());
+    const inner = globalThis.fetch;
+    let finish!: (r: Response) => void;
+    const pending = new Promise<Response>((res) => (finish = res));
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (url === '/api/episodes/e1/rewrite' ? pending : inner(url, init))));
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    renderEditor();
+
+    const render = await screen.findByRole('button', { name: 'เรนเดอร์คลิป →' });
+    expect(render).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: '✨ เขียนบทใหม่' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'เขียนใหม่' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'เรนเดอร์คลิป →' })).toBeDisabled());
+    expect(screen.getByLabelText('ไอเดีย')).toHaveAttribute('readonly');
+    expect(screen.getByLabelText('ชื่อตอน')).toHaveAttribute('readonly');
+
+    finish(json({ ...makeEpisode(), script: { ...makeScript(), title: 'บทใหม่' } }));
+    expect(await screen.findByDisplayValue('บทใหม่')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'เรนเดอร์คลิป →' })).toBeEnabled());
+  });
+
   it('adding a character to a shot gives every line a normal/idle state for it', async () => {
     const episode = makeEpisode();
     // Start with a one-character shot, then add ph-b.
