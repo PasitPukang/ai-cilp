@@ -19,7 +19,10 @@ node -v
 
 echo.
 echo [1/3] ติดตั้งแพ็กเกจ (npm install) ...
-call npm install
+rem --ignore-scripts: skip node-gyp rebuild of better-sqlite3 (ships a win32 prebuild; no Visual Studio needed)
+call npm install --ignore-scripts
+if errorlevel 1 goto fail
+call node node_modules\ffmpeg-static\install.js
 if errorlevel 1 goto fail
 
 echo.
