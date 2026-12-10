@@ -219,12 +219,22 @@ describe('episodes', () => {
     expect(missing.json().message).toBe('ไม่พบตอนนี้');
   });
 
+  it('PUT /episodes/:id with an empty backgroundId → "not selected" Thai message', async () => {
+    const e = createEpisode();
+    await start();
+    const res = await app.inject({ method: 'PUT', url: `/api/episodes/${e.id}`, payload: { script: script({ backgroundId: '' }) } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toContain('ช็อต 1: ยังไม่ได้เลือกพื้นหลัง');
+    expect(res.json().detail).toContain('unknown backgroundId ""');
+  });
+
   it('PUT /episodes/:id with unknown backgroundId → 400 Thai message', async () => {
     const e = createEpisode();
     await start();
     const res = await app.inject({ method: 'PUT', url: `/api/episodes/${e.id}`, payload: { script: script({ backgroundId: 'nope' }) } });
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toBe('ข้อมูลไม่ถูกต้อง: shots.0.backgroundId: unknown backgroundId "nope"');
+    expect(res.json().message).toBe('ข้อมูลไม่ถูกต้อง: ช็อต 1: ไม่พบพื้นหลังที่เลือก (อาจถูกลบไปแล้ว)');
+    expect(res.json().detail).toBe('shots.0.backgroundId: unknown backgroundId "nope"');
     expect(repos.episodes.get(e.id)?.script.shots[0].backgroundId).toBe('ph-bg');
   });
 

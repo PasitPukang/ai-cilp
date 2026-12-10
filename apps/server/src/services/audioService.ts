@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { audioHash, isAudioFresh, type CharacterVoice, type Episode, type Line } from '@clip/core';
+import { audioHash, isAudioFresh, type CharacterVoice, type Episode, type Line, type Script } from '@clip/core';
 import { parseWav } from '../audio/wav';
 import { mouthEnvelope } from '../audio/mouth';
 import type { Repos } from '../db/repos';
@@ -42,16 +42,35 @@ export async function ensureLineAudio(line: Line, voice: CharacterVoice, deps: A
   return { ...line, audio: { file, durationMs: parsed.durationMs, mouth, hash } };
 }
 
+/**
+ * Puts freshly synthesized audio into the latest script, but only into lines whose id, speaker,
+ * text and reading are unchanged (synthesis is slow; the user may have edited meanwhile).
+ */
+export function mergeAudio(latest: Script, synthesized: Map<string, Line>): Script {
+  return {
+    ...latest,
+    shots: latest.shots.map((shot) => ({
+      ...shot,
+      lines: shot.lines.map((l) => {
+        const s = synthesized.get(l.id);
+        const same = s && s.speakerId === l.speakerId && s.text === l.text && s.reading === l.reading;
+        return same && s.audio ? { ...l, audio: s.audio } : l;
+      }),
+    })),
+  };
+}
+
 export async function ensureEpisodeAudio(episode: Episode, deps: AudioDeps): Promise<Episode> {
-  const shots = [];
+  const synthesized = new Map<string, Line>();
   for (const shot of episode.script.shots) {
-    const lines: Line[] = [];
     for (const line of shot.lines) {
       const speaker = deps.repos.characters.get(line.speakerId);
       if (!speaker) throw new Error('ไม่พบตัวละครผู้พูด');
-      lines.push(await ensureLineAudio(line, speaker.voice, deps));
+      synthesized.set(line.id, await ensureLineAudio(line, speaker.voice, deps));
     }
-    shots.push({ ...shot, lines });
   }
-  return deps.repos.episodes.update(episode.id, { script: { ...episode.script, shots } });
+  // Synthesis is slow: re-read so a script written meanwhile (e.g. a rewrite) is never clobbered
+  // by the stale one; audio only lands on lines that are unchanged.
+  const latest = deps.repos.episodes.get(episode.id) ?? episode;
+  return deps.repos.episodes.update(episode.id, { script: mergeAudio(latest.script, synthesized) });
 }

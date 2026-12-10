@@ -169,6 +169,24 @@ describe('ensureEpisodeAudio', () => {
     expect(repos.episodes.get(ep.id)?.script.shots[0].lines[1].audio?.durationMs).toBe(100);
   });
 
+  it('does not clobber a script written during synthesis; audio lands only on unchanged lines', async () => {
+    const { ch, s, mkScript } = setup();
+    const ep = repos.episodes.create({ seriesId: s.id, idea: 'i', script: mkScript(ch.id), status: 'draft' });
+    const rewritten = { ...mkScript(ch.id), title: 'บทใหม่' };
+    rewritten.shots[0].lines[1] = { ...rewritten.shots[0].lines[1], text: 'ข้อความใหม่' };
+    let calls = 0;
+    const fetchImpl = vi.fn(async () => {
+      if (++calls === 1) repos.episodes.update(ep.id, { script: rewritten });
+      return new Response(new Uint8Array(wavBytes()), { status: 200 });
+    });
+    await ensureEpisodeAudio(ep, deps(fetchImpl));
+    const stored = repos.episodes.get(ep.id)!.script;
+    expect(stored.title).toBe('บทใหม่');
+    expect(stored.shots[0].lines[1].text).toBe('ข้อความใหม่');
+    expect(stored.shots[0].lines[0].audio).toBeDefined();
+    expect(stored.shots[0].lines[1].audio).toBeUndefined();
+  });
+
   it('throws a Thai error for an unknown speaker', async () => {
     const { ch, s, mkScript } = setup();
     const ep = repos.episodes.create({ seriesId: s.id, idea: 'i', script: mkScript('ghost'), status: 'draft' });

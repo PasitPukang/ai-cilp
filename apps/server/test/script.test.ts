@@ -5,6 +5,7 @@ import { createRepos } from '../src/db/repos';
 import { GenerationError } from '../src/llm/generateValidated';
 import { PasteRequiredError, LlmQuotaError, type LlmClient, type LlmRequest } from '../src/llm/types';
 import { createPaste } from '../src/llm/paste';
+import { EpisodeRenderingError } from '../src/services/episodeErrors';
 import { buildScriptPrompt, draftEpisode, draftToday, rewriteEpisode } from '../src/services/scriptService';
 
 const part = { pivot: [0, 0] as [number, number], z: 0, svg: '<g/>' };
@@ -244,5 +245,23 @@ describe('rewriteEpisode', () => {
     expect(re.script.title).toBe('ใหม่');
     expect(re.idea).toBe('ไอเดียใหม่');
     expect(repos.episodes.get(ep.id)?.renderFile).toBeUndefined();
+  });
+
+  it('throws EpisodeRenderingError and leaves the script untouched when a render starts during the rewrite', async () => {
+    const { repos, ch, bg, series } = setup();
+    const first = fakeLlm([scriptJson(ch.id, bg!.id)]);
+    const ep = await draftEpisode(series.id, undefined, { repos, llm: first.llm });
+    const llm: LlmClient = {
+      name: 'fake',
+      async complete() {
+        repos.episodes.update(ep.id, { status: 'rendering' });
+        return scriptJson(ch.id, bg!.id, { title: 'ใหม่' });
+      },
+    };
+    await expect(rewriteEpisode(ep.id, 'ไอเดียใหม่', { repos, llm })).rejects.toBeInstanceOf(EpisodeRenderingError);
+    const after = repos.episodes.get(ep.id)!;
+    expect(after.status).toBe('rendering');
+    expect(after.script).toEqual(ep.script);
+    expect(after.idea).toBe(ep.idea);
   });
 });

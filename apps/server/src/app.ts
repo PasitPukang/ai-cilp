@@ -61,9 +61,27 @@ const DEV_WEB_PORT = 5173;
 const SAFE_METHODS = new Set(['GET', 'HEAD']);
 const THAI = /[฀-๿]/;
 
+/** Thai wording for the common validation failures; the technical path stays in `detail`. */
+function thaiIssue(i: ZodError['issues'][number]): string {
+  const where = i.path[0] === 'shots' && typeof i.path[1] === 'number' ? `ช็อต ${i.path[1] + 1}: ` : '';
+  const unknown = /^unknown (backgroundId|characterId|speakerId) "(.*)"$/.exec(i.message);
+  if (unknown) {
+    const [, kind, id] = unknown;
+    const what = kind === 'backgroundId' ? 'พื้นหลัง' : kind === 'speakerId' ? 'ผู้พูด' : 'ตัวละคร';
+    return where + (id === '' ? `ยังไม่ได้เลือก${what}` : `ไม่พบ${what}ที่เลือก (อาจถูกลบไปแล้ว)`);
+  }
+  if (/is not in this shot's characters$/.test(i.message)) return where + 'ตัวละครที่พูดหรือเปลี่ยนท่าต้องอยู่ในช็อตนี้';
+  if (i.code === 'too_small' && i.type === 'string' && Number(i.minimum) <= 1) return where + `ช่อง ${i.path.at(-1) ?? 'ข้อมูล'} ห้ามเว้นว่าง`;
+  if (i.code === 'invalid_type' && i.received === 'undefined') return where + `ต้องระบุ ${i.path.at(-1) ?? 'ข้อมูล'}`;
+  return where + `ค่าของ ${i.path.at(-1) ?? 'ข้อมูล'} ไม่ถูกต้อง`;
+}
+
 function zodMessage(err: ZodError): string {
-  const issues = err.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`);
-  return 'ข้อมูลไม่ถูกต้อง: ' + issues.join(', ');
+  return 'ข้อมูลไม่ถูกต้อง: ' + err.issues.slice(0, 3).map(thaiIssue).join(', ');
+}
+
+function zodDetail(err: ZodError): string {
+  return err.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join(', ');
 }
 
 /** Maps every thrown error to `{ message }` (Thai) with a fitting status. */
@@ -71,7 +89,7 @@ function sendError(err: unknown, reply: FastifyReply) {
   if (err instanceof PasteRequiredError) {
     return reply.code(409).send({ kind: 'paste', prompt: err.prompt, message: err.message });
   }
-  if (err instanceof ZodError) return reply.code(400).send({ message: zodMessage(err) });
+  if (err instanceof ZodError) return reply.code(400).send({ message: zodMessage(err), detail: zodDetail(err) });
 
   const message = err instanceof Error ? err.message : String(err);
   if (

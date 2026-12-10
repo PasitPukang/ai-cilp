@@ -2,6 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { makeScriptSchema, type Episode, type EpisodeStatus, type Line, type Script } from '@clip/core';
 import { NotFoundError } from '../db/repos';
+import { mergeAudio } from '../services/audioService';
+import { EpisodeRenderingError, RENDERING_MESSAGE } from '../services/episodeErrors';
 import type { AppContext } from './context';
 
 const ListQuerySchema = z.object({ seriesId: z.string().optional(), createdOn: z.string().optional() });
@@ -12,35 +14,9 @@ const RewriteSchema = z.object({ idea: z.string().optional(), pastedResponse: z.
 
 export const AI_LABEL_REQUIRED_MESSAGE = 'กรุณายืนยันว่าติดป้าย AI-generated แล้ว';
 export const NOT_RENDERED_MESSAGE = 'คลิปยังเรนเดอร์ไม่เสร็จ';
-export const RENDERING_MESSAGE = 'กำลังเรนเดอร์ตอนนี้อยู่ รอให้เสร็จก่อนแก้บท';
-
-/** The episode is being rendered, so its script must not change; the API maps it to 409. */
-export class EpisodeRenderingError extends Error {
-  constructor() {
-    super(RENDERING_MESSAGE);
-    this.name = 'EpisodeRenderingError';
-  }
-}
+export { EpisodeRenderingError, RENDERING_MESSAGE };
 
 type IdParams = { Params: { id: string } };
-
-/**
- * Puts freshly synthesized audio into the latest script, but only into lines whose id, speaker,
- * text and reading are unchanged (synthesis is slow; the user may have edited meanwhile).
- */
-function mergeAudio(latest: Script, synthesized: Map<string, Line>): Script {
-  return {
-    ...latest,
-    shots: latest.shots.map((shot) => ({
-      ...shot,
-      lines: shot.lines.map((l) => {
-        const s = synthesized.get(l.id);
-        const same = s && s.speakerId === l.speakerId && s.text === l.text && s.reading === l.reading;
-        return same && s.audio ? { ...l, audio: s.audio } : l;
-      }),
-    })),
-  };
-}
 
 /** Audio is server-owned: keep the stored audio of lines whose id survives, never trust client audio. */
 function withStoredAudio(script: Script, stored: Script): Script {

@@ -16,6 +16,7 @@ import {
 import { generateValidated } from '../llm/generateValidated';
 import type { LlmClient } from '../llm/types';
 import { NotFoundError, type Repos } from '../db/repos';
+import { EpisodeRenderingError } from './episodeErrors';
 
 export interface ScriptDeps {
   repos: Repos;
@@ -240,6 +241,10 @@ export async function rewriteEpisode(
   const episode = deps.repos.episodes.get(episodeId);
   if (!episode) throw new NotFoundError('ไม่พบตอนนี้');
   const script = await generateScript(episode.seriesId, idea, deps, pastedResponse, episode.number);
+  // The LLM call is slow: a render may have been queued meanwhile; never replace a script it is using.
+  const latest = deps.repos.episodes.get(episodeId);
+  if (!latest) throw new NotFoundError('ไม่พบตอนนี้');
+  if (latest.status === 'rendering') throw new EpisodeRenderingError();
   return deps.repos.episodes.update(episodeId, {
     script,
     idea: idea?.trim() ? idea : script.title,
