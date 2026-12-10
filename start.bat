@@ -11,6 +11,6 @@ if not exist "apps\web\dist\index.html" (
 
 echo เปิดสตูดิโอทำคลิปที่ http://127.0.0.1:5170
 echo ปิดหน้าต่างนี้เมื่อต้องการหยุดโปรแกรม (ถ้ากำลังเรนเดอร์ เปิดใหม่แล้วจะทำต่อเอง)
-start "" /min cmd /c "timeout /t 5 /nobreak >nul && start http://127.0.0.1:5170"
+start "" /min powershell -NoProfile -Command "for($i=0;$i -lt 30;$i++){try{Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 http://127.0.0.1:5170/ | Out-Null;break}catch{Start-Sleep 1}}; Start-Process http://127.0.0.1:5170"
 call npm start
 pause

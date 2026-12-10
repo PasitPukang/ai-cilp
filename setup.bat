@@ -7,7 +7,11 @@ echo === ติดตั้งสตูดิโอทำคลิป ===
 
 where node >nul 2>nul
 if errorlevel 1 goto nonode
-for /f %%v in ('node -p "process.versions.node.split('.')[0]"') do set NODE_MAJOR=%%v
+set NODE_MAJOR=
+for /f "tokens=1 delims=." %%a in ('node -v') do set NODE_MAJOR=%%a
+if "%NODE_MAJOR%"=="" goto nonode
+set NODE_MAJOR=%NODE_MAJOR:v=%
+if "%NODE_MAJOR%"=="" goto nonode
 if %NODE_MAJOR% LSS 22 goto nonode
 
 echo พบ Node.js เวอร์ชัน
@@ -28,6 +32,7 @@ echo [3/3] ตรวจสอบ Claude Code ...
 where claude >nul 2>nul
 if errorlevel 1 goto noclaude
 call claude --version
+if errorlevel 1 goto noclaude
 echo ถ้ายังไม่เคยล็อกอิน ให้เปิด Command Prompt แล้วพิมพ์ claude หนึ่งครั้งเพื่อล็อกอิน
 goto done
 
