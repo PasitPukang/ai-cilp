@@ -1,14 +1,21 @@
 import type { FastifyInstance } from 'fastify';
-import { SeriesSchema } from '@clip/core';
+import { z } from 'zod';
+import { SUBTITLE_FONT_SIZE, SeriesSchema } from '@clip/core';
 import { NotFoundError } from '../db/repos';
 import type { AppContext } from './context';
 import { readMultipart } from './multipart';
 
+// Stored series may predate the cap (render clamps them); new writes must respect it.
+const WriteSubtitleStyle = z.object({
+  fontSize: z.number().min(SUBTITLE_FONT_SIZE.min).max(SUBTITLE_FONT_SIZE.max),
+  topPx: z.number(),
+});
 const SeriesCreateSchema = SeriesSchema.omit({ id: true }).extend({
+  subtitleStyle: WriteSubtitleStyle.default({ fontSize: 84, topPx: 260 }),
   styleGuide: SeriesSchema.shape.styleGuide.default(''),
   captionTemplate: SeriesSchema.shape.captionTemplate.default(''),
 });
-const SeriesUpdateSchema = SeriesSchema.omit({ id: true }).partial();
+const SeriesUpdateSchema = SeriesSchema.omit({ id: true }).extend({ subtitleStyle: WriteSubtitleStyle }).partial();
 
 type IdParams = { Params: { id: string } };
 

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import type { Character, Series as SeriesData } from '@clip/core';
+import { SUBTITLE_FONT_SIZE, clampSubtitleFontSize, type Character, type Series as SeriesData } from '@clip/core';
 import { api, errorMessage } from '../api';
 import { Button } from '../components/Button';
 import { FilePicker } from '../components/FilePicker';
@@ -9,13 +9,16 @@ import { useToast } from '../toast';
 
 type Draft = Omit<SeriesData, 'id'>;
 
-const FONT_SIZE = { min: 60, max: 120 };
 const TOP_PX = { min: 100, max: 600 };
 const PREVIEW_WIDTH = 180; // px for a 1080-wide frame
 const PREVIEW_SCALE = PREVIEW_WIDTH / 1080;
 const MAX_PER_SHOT = 3;
 
-const toDraft = ({ id: _id, ...rest }: SeriesData): Draft => rest;
+// Series saved before the cap may hold a bigger size; show (and later save) the clamped one.
+const toDraft = ({ id: _id, ...rest }: SeriesData): Draft => ({
+  ...rest,
+  subtitleStyle: { ...rest.subtitleStyle, fontSize: clampSubtitleFontSize(rest.subtitleStyle.fontSize) },
+});
 
 function SubtitlePreview({ fontSize, topPx }: { fontSize: number; topPx: number }) {
   return (
@@ -237,8 +240,8 @@ export function Series() {
                   <input
                     id={ids.size}
                     type="range"
-                    min={FONT_SIZE.min}
-                    max={FONT_SIZE.max}
+                    min={SUBTITLE_FONT_SIZE.min}
+                    max={SUBTITLE_FONT_SIZE.max}
                     value={draft.subtitleStyle.fontSize}
                     onChange={(e) => update({ subtitleStyle: { ...draft.subtitleStyle, fontSize: Number(e.target.value) } })}
                   />

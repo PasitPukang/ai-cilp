@@ -187,6 +187,19 @@ describe('settings', () => {
   });
 });
 
+describe('series subtitle style', () => {
+  it('PUT /series/:id rejects a font size above 90 and accepts 90', async () => {
+    await start();
+    const url = `/api/series/${series().id}`;
+    const bad = await app.inject({ method: 'PUT', url, payload: { subtitleStyle: { fontSize: 120, topPx: 260 } } });
+    expect(bad.statusCode).toBe(400);
+    expect(repos.series.get(series().id)?.subtitleStyle.fontSize).toBe(84);
+    const ok = await app.inject({ method: 'PUT', url, payload: { subtitleStyle: { fontSize: 90, topPx: 260 } } });
+    expect(ok.statusCode).toBe(200);
+    expect(repos.series.get(series().id)?.subtitleStyle.fontSize).toBe(90);
+  });
+});
+
 describe('episodes', () => {
   it('POST /episodes/draft in paste mode → 409 with prompt; repeating with pastedResponse → 200 draft', async () => {
     repos.settings.update({ llmProvider: 'paste' });

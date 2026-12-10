@@ -76,3 +76,12 @@ export function splitSubtitle(text: string, durationMs: number, opts: SubtitleOp
     return page;
   });
 }
+
+/** Subtitle font-size bounds (px on the 1080-wide frame). Above max, ordinary 18-grapheme Thai lines no longer fit one visual line. */
+export const SUBTITLE_FONT_SIZE = { min: 60, max: 90 } as const;
+
+/** Older saved series may hold a larger size; clamp at render/edit time instead of rejecting them. */
+export function clampSubtitleFontSize(size: number): number {
+  if (!Number.isFinite(size)) return 84;
+  return Math.min(SUBTITLE_FONT_SIZE.max, Math.max(SUBTITLE_FONT_SIZE.min, size));
+}

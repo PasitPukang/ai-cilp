@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { graphemeLength, splitSubtitle } from '../src/subtitles';
+import { SUBTITLE_FONT_SIZE, clampSubtitleFontSize, graphemeLength, splitSubtitle } from '../src/subtitles';
 
 const seg = new Intl.Segmenter('th', { granularity: 'grapheme' });
 const count = (s: string) => [...seg.segment(s)].length;
@@ -88,5 +88,15 @@ describe('splitSubtitle', () => {
     const lines = splitSubtitle(`โอเค ${family}`, 1000).flatMap((p) => p.lines);
     expect(lines.join(' ')).toContain(family);
     expect(splitSubtitle('\u200B\u200B', 1000)).toEqual([]);
+  });
+});
+
+describe('subtitle font size cap', () => {
+  it('caps at 90 and clamps older, larger saved sizes', () => {
+    expect(SUBTITLE_FONT_SIZE.max).toBe(90);
+    expect(clampSubtitleFontSize(120)).toBe(90);
+    expect(clampSubtitleFontSize(84)).toBe(84);
+    expect(clampSubtitleFontSize(10)).toBe(SUBTITLE_FONT_SIZE.min);
+    expect(clampSubtitleFontSize(Number.NaN)).toBe(84);
   });
 });
