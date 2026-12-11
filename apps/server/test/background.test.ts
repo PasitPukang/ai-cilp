@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import ffmpegPath from 'ffmpeg-static';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { openDb } from '../src/db/db';
 import { createRepos } from '../src/db/repos';
@@ -10,7 +12,19 @@ import { UploadError, buildBackgroundPrompt, generateBackground, uploadBackgroun
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(16)]);
 const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(16)]);
-const REJECT = 'รองรับเฉพาะไฟล์ PNG หรือ JPG';
+const REJECT = 'รองรับเฉพาะไฟล์ PNG, JPG หรือ WebP';
+
+/** A real 1080x1920 image (uploads are decoded and normalised by ffmpeg). */
+function realImage(ext: 'png' | 'jpg'): Buffer {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bg-img-'));
+  try {
+    const out = path.join(dir, `i.${ext}`);
+    execFileSync(ffmpegPath as unknown as string, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x3366cc:s=1080x1920', '-frames:v', '1', out]);
+    return fs.readFileSync(out);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
 
 const layers = (over: Partial<Record<'far' | 'mid' | 'near', string>> = {}) =>
   JSON.stringify({
@@ -114,18 +128,18 @@ describe('uploadBackground', () => {
 
   it('upload .png stored under uploads with uuid name', async () => {
     const { deps, repos } = mk();
-    const bg = await uploadBackground({ name: 'a', tags: ['x'], file: { filename: 'Pic.PNG', data: PNG } }, deps);
+    const bg = await uploadBackground({ name: 'a', tags: ['x'], file: { filename: 'Pic.PNG', data: realImage('png') } }, deps);
     expect(bg).toMatchObject({ kind: 'image', name: 'a', tags: ['x'] });
     expect(bg.imageFile).toMatch(/^[0-9a-f-]{36}\.png$/);
-    expect(fs.readFileSync(path.join(uploadsDir, bg.imageFile!))).toEqual(PNG);
+    expect(fs.readFileSync(path.join(uploadsDir, bg.imageFile!)).subarray(1, 4).toString()).toBe('PNG');
     expect(fs.readdirSync(uploadsDir)).toEqual([bg.imageFile]); // no leftover tmp file
     expect(repos.backgrounds.get(bg.id)).toEqual(bg);
   });
 
-  it('normalizes .jpeg to .jpg', async () => {
+  it('accepts .jpeg and always stores a normalised .png', async () => {
     const { deps } = mk();
-    const bg = await uploadBackground({ name: 'a', tags: [], file: { filename: 'x.JPEG', data: JPG } }, deps);
-    expect(bg.imageFile).toMatch(/\.jpg$/);
+    const bg = await uploadBackground({ name: 'a', tags: [], file: { filename: 'x.JPEG', data: realImage('jpg') } }, deps);
+    expect(bg.imageFile).toMatch(/\.png$/);
   });
 
   it('rejects content that does not match the extension', async () => {
@@ -136,15 +150,15 @@ describe('uploadBackground', () => {
     expect(fs.readdirSync(uploadsDir)).toEqual([]);
   });
 
-  it('rejects files over 15MB', async () => {
+  it('rejects files over 20MB', async () => {
     const { deps } = mk();
-    const big = Buffer.concat([PNG, Buffer.alloc(15 * 1024 * 1024)]);
-    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.png', data: big } }, deps)).rejects.toThrow(new UploadError('ไฟล์ใหญ่เกิน 15MB'));
+    const big = Buffer.concat([PNG, Buffer.alloc(20 * 1024 * 1024)]);
+    await expect(uploadBackground({ name: 'a', tags: [], file: { filename: 'a.png', data: big } }, deps)).rejects.toThrow(new UploadError('ไฟล์ใหญ่เกิน 20MB'));
   });
 
   it('never uses the client filename on disk', async () => {
     const { deps } = mk();
-    const bg = await uploadBackground({ name: 'a', tags: [], file: { filename: '../../evil.png', data: PNG } }, deps);
+    const bg = await uploadBackground({ name: 'a', tags: [], file: { filename: '../../evil.png', data: realImage('png') } }, deps);
     expect(bg.imageFile).not.toMatch(/[\\/]|evil/);
     expect(fs.readdirSync(uploadsDir)).toEqual([bg.imageFile]);
   });

@@ -3,10 +3,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { z } from 'zod';
 import type { Background } from '@clip/core';
-import type { Repos } from '../db/repos';
+import { NotFoundError, type Repos } from '../db/repos';
 import { generateValidated } from '../llm/generateValidated';
 import type { LlmClient } from '../llm/types';
 import { svgRuleLines } from '../svg/promptRules';
+import { resolveFfmpegPath } from '../render/renderEpisode';
+import { normalizeBackgroundImage } from './imageNormalize';
 import { UploadError } from './uploadError';
 import { SvgRejectedError, sanitizeSvgFragment } from '../svg/sanitize';
 
@@ -18,9 +20,9 @@ export interface BackgroundDeps {
 
 export { UploadError };
 
-export const UNSUPPORTED_IMAGE_MESSAGE = 'รองรับเฉพาะไฟล์ PNG หรือ JPG';
-export const IMAGE_TOO_LARGE_MESSAGE = 'ไฟล์ใหญ่เกิน 15MB';
-export const MAX_UPLOAD_BYTES = 15 * 1024 * 1024;
+export const UNSUPPORTED_IMAGE_MESSAGE = 'รองรับเฉพาะไฟล์ PNG, JPG หรือ WebP';
+export const IMAGE_TOO_LARGE_MESSAGE = 'ไฟล์ใหญ่เกิน 20MB';
+export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
 
 const LAYER_NAMES = ['far', 'mid', 'near'] as const;
 
@@ -83,27 +85,51 @@ export async function generateBackground(
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47];
 const JPEG_MAGIC = [0xff, 0xd8, 0xff];
 const startsWith = (data: Buffer, magic: number[]) => magic.every((b, i) => data[i] === b);
+const isWebp = (data: Buffer) => startsWith(data, [0x52, 0x49, 0x46, 0x46]) && data.subarray(8, 12).toString('latin1') === 'WEBP';
 
-export async function uploadBackground(
-  input: { name: string; tags?: string[]; file: { filename: string; data: Buffer } },
-  deps: Pick<BackgroundDeps, 'repos' | 'uploadsDir'>,
-): Promise<Background> {
-  const ext = path.extname(input.file.filename).toLowerCase();
-  const kind = ext === '.png' ? 'png' : ext === '.jpg' || ext === '.jpeg' ? 'jpg' : undefined;
+/** Validates (extension, size, magic bytes), normalises to 1300x1920 PNG and writes it atomically into uploadsDir. */
+export async function storeBackgroundImage(
+  file: { filename: string; data: Buffer },
+  uploadsDir: string,
+): Promise<{ imageFile: string; warning?: string }> {
+  const ext = path.extname(file.filename).toLowerCase();
+  const kind = ext === '.png' ? 'png' : ext === '.jpg' || ext === '.jpeg' ? 'jpg' : ext === '.webp' ? 'webp' : undefined;
   if (!kind) throw new UploadError(UNSUPPORTED_IMAGE_MESSAGE);
-  if (input.file.data.length > MAX_UPLOAD_BYTES) throw new UploadError(IMAGE_TOO_LARGE_MESSAGE);
-  if (!startsWith(input.file.data, kind === 'png' ? PNG_MAGIC : JPEG_MAGIC)) throw new UploadError(UNSUPPORTED_IMAGE_MESSAGE);
+  if (file.data.length > MAX_UPLOAD_BYTES) throw new UploadError(IMAGE_TOO_LARGE_MESSAGE);
+  const magicOk = kind === 'png' ? startsWith(file.data, PNG_MAGIC) : kind === 'jpg' ? startsWith(file.data, JPEG_MAGIC) : isWebp(file.data);
+  if (!magicOk) throw new UploadError(UNSUPPORTED_IMAGE_MESSAGE);
 
-  const imageFile = `${randomUUID()}.${kind}`;
-  fs.mkdirSync(deps.uploadsDir, { recursive: true });
-  const target = path.join(deps.uploadsDir, imageFile);
+  const { png, warning } = await normalizeBackgroundImage(file.data, kind, await resolveFfmpegPath());
+  const imageFile = `${randomUUID()}.png`;
+  fs.mkdirSync(uploadsDir, { recursive: true });
+  const target = path.join(uploadsDir, imageFile);
   const tmp = `${target}.tmp`;
   try {
-    fs.writeFileSync(tmp, input.file.data);
+    fs.writeFileSync(tmp, png);
     fs.renameSync(tmp, target);
   } catch (e) {
     fs.rmSync(tmp, { force: true });
     throw e;
   }
+  return { imageFile, warning };
+}
+
+export async function uploadBackground(
+  input: { name: string; tags?: string[]; file: { filename: string; data: Buffer } },
+  deps: Pick<BackgroundDeps, 'repos' | 'uploadsDir'>,
+): Promise<Background> {
+  const { imageFile } = await storeBackgroundImage(input.file, deps.uploadsDir);
   return deps.repos.backgrounds.create({ name: input.name, tags: input.tags ?? [], kind: 'image', imageFile, status: 'ready', description: '', prompt: '' });
+}
+
+/** Fills a library background with an uploaded image and marks it ready. The previous imageFile is left on disk. */
+export async function fillBackgroundImage(
+  id: string,
+  file: { filename: string; data: Buffer },
+  deps: Pick<BackgroundDeps, 'repos' | 'uploadsDir'>,
+): Promise<{ background: Background; warning?: string }> {
+  if (!deps.repos.backgrounds.get(id)) throw new NotFoundError('ไม่พบฉากหลังนี้');
+  const { imageFile, warning } = await storeBackgroundImage(file, deps.uploadsDir);
+  const background = deps.repos.backgrounds.update(id, { kind: 'image', imageFile, status: 'ready' });
+  return warning ? { background, warning } : { background };
 }

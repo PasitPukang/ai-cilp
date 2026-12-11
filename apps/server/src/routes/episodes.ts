@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { makeScriptSchema, type Episode, type EpisodeStatus, type Line, type Script } from '@clip/core';
 import { NotFoundError } from '../db/repos';
 import { mergeAudio, resolveSpeakerVoice } from '../services/audioService';
-import { EpisodeRenderingError, RENDERING_MESSAGE } from '../services/episodeErrors';
+import { EpisodeRenderingError, MissingBackgroundImagesError, RENDERING_MESSAGE } from '../services/episodeErrors';
 import type { AppContext } from './context';
 
 const ListQuerySchema = z.object({ seriesId: z.string().optional(), createdOn: z.string().optional() });
@@ -14,7 +14,7 @@ const RewriteSchema = z.object({ idea: z.string().optional(), pastedResponse: z.
 
 export const AI_LABEL_REQUIRED_MESSAGE = 'กรุณายืนยันว่าติดป้าย AI-generated แล้ว';
 export const NOT_RENDERED_MESSAGE = 'คลิปยังเรนเดอร์ไม่เสร็จ';
-export { EpisodeRenderingError, RENDERING_MESSAGE };
+export { EpisodeRenderingError, MissingBackgroundImagesError, RENDERING_MESSAGE };
 
 type IdParams = { Params: { id: string } };
 
@@ -128,7 +128,19 @@ export function episodeRoutes(app: FastifyInstance, ctx: AppContext) {
     return repos.episodes.update(episode.id, { script: mergeAudio(latest.script, synthesized) });
   });
 
+  const missingImages = (episode: Episode) => {
+    const ids = [...new Set(episode.script.shots.map((s) => s.backgroundId))];
+    return ids.flatMap((id) => {
+      const b = repos.backgrounds.get(id);
+      return b && b.status === 'waiting' ? [b] : [];
+    });
+  };
+
+  app.get<IdParams>('/episodes/:id/missing-images', async (req) => missingImages(getEpisode(req.params.id)));
+
   app.post<IdParams>('/episodes/:id/render', async (req) => {
+    const missing = missingImages(getEpisode(req.params.id));
+    if (missing.length > 0) throw new MissingBackgroundImagesError(missing.length);
     ctx.queue.enqueue(req.params.id);
     return { queued: true };
   });

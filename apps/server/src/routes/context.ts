@@ -2,7 +2,7 @@ import type { Repos } from '../db/repos';
 import type { LlmClient } from '../llm/types';
 import type { RenderQueue } from '../render/queue';
 import { ensureLineAudio } from '../services/audioService';
-import { generateBackground, uploadBackground } from '../services/backgroundService';
+import { fillBackgroundImage, generateBackground, uploadBackground } from '../services/backgroundService';
 import { generateCharacter, lockCharacter, reviseCharacter } from '../services/characterService';
 import { analyzeReference } from '../services/referenceService';
 import { draftEpisode, draftToday, rewriteEpisode } from '../services/scriptService';
@@ -16,6 +16,7 @@ export const defaultServices = {
   lockCharacter,
   generateBackground,
   uploadBackground,
+  fillBackgroundImage,
   analyzeReference,
   ensureLineAudio,
 };

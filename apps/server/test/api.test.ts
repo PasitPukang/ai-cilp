@@ -1,6 +1,8 @@
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import ffmpegPath from 'ffmpeg-static';
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { CharacterVoice, Line, Script } from '@clip/core';
@@ -441,10 +443,11 @@ describe('characters', () => {
 describe('backgrounds', () => {
   it('POST /backgrounds/upload stores a PNG; a non-image → 400 UploadError message', async () => {
     await start();
+    const realPng = execFileSync(ffmpegPath as unknown as string, ['-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x3366cc:s=1080x1920', '-frames:v', '1', '-f', 'image2', '-c:v', 'png', '-'], { maxBuffer: 1 << 24 });
     const ok = await app.inject({
       method: 'POST',
       url: '/api/backgrounds/upload',
-      ...multipart({ name: 'ห้องครัว', tags: 'indoor, kitchen' }, { file: { filename: 'k.png', data: PNG } }),
+      ...multipart({ name: 'ห้องครัว', tags: 'indoor, kitchen' }, { file: { filename: 'k.png', data: realPng } }),
     });
     expect(ok.statusCode).toBe(200);
     expect(ok.json()).toMatchObject({ name: 'ห้องครัว', kind: 'image', tags: ['indoor', 'kitchen'] });
@@ -456,7 +459,7 @@ describe('backgrounds', () => {
       ...multipart({ name: 'x' }, { file: { filename: 'x.gif', data: Buffer.from('GIF89a') } }),
     });
     expect(bad.statusCode).toBe(400);
-    expect(bad.json().message).toBe('รองรับเฉพาะไฟล์ PNG หรือ JPG');
+    expect(bad.json().message).toBe('รองรับเฉพาะไฟล์ PNG, JPG หรือ WebP');
   });
 });
 

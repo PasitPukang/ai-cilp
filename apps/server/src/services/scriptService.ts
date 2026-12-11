@@ -212,7 +212,7 @@ function freshIds(raw: unknown): unknown {
 }
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-const cleanText = (max: number) =>
+export const cleanText = (max: number) =>
   z
     .string()
     .transform(collapse)

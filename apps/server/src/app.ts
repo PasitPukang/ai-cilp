@@ -18,7 +18,7 @@ import { createRenderQueue } from './render/queue';
 import { backgroundRoutes } from './routes/backgrounds';
 import { characterRoutes } from './routes/characters';
 import { defaultServices, type AppContext, type Services } from './routes/context';
-import { EpisodeRenderingError, episodeRoutes } from './routes/episodes';
+import { EpisodeRenderingError, MissingBackgroundImagesError, episodeRoutes } from './routes/episodes';
 import { fileRoutes } from './routes/files';
 import { renderRoutes } from './routes/render';
 import { seriesRoutes } from './routes/series';
@@ -101,7 +101,7 @@ function sendError(err: unknown, reply: FastifyReply) {
   ) {
     return reply.code(400).send({ message });
   }
-  if (err instanceof LockedError || err instanceof EpisodeRenderingError) return reply.code(409).send({ message });
+  if (err instanceof LockedError || err instanceof EpisodeRenderingError || err instanceof MissingBackgroundImagesError) return reply.code(409).send({ message });
   if (err instanceof NotFoundError) return reply.code(404).send({ message });
   if (err instanceof LlmUnavailableError || err instanceof LlmQuotaError || err instanceof VoiceError) {
     return reply.code(503).send({ message });

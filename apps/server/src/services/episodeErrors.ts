@@ -7,3 +7,11 @@ export class EpisodeRenderingError extends Error {
     this.name = 'EpisodeRenderingError';
   }
 }
+
+/** Rendering is refused while background images are still missing; the API maps it to 409. */
+export class MissingBackgroundImagesError extends Error {
+  constructor(count: number) {
+    super(`ยังขาดภาพฉากหลัง ${count} รูป อัปโหลดให้ครบก่อนเรนเดอร์`);
+    this.name = 'MissingBackgroundImagesError';
+  }
+}
