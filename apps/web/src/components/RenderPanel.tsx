@@ -24,6 +24,8 @@ function jobFor(jobs: RenderJob[], episodeId: string): RenderJob | undefined {
 type Props = {
   episode: Episode;
   readOnly: boolean;
+  /** Backgrounds the episode uses that still have no image; rendering is blocked while > 0. */
+  missingCount?: number;
   /** Saves pending edits; false = do not render. */
   beforeRender: () => Promise<boolean>;
   /** A watched render ended (done or failed): reload the episode. */
@@ -32,7 +34,7 @@ type Props = {
   onRendering: () => void;
 };
 
-export function RenderPanel({ episode, readOnly, beforeRender, onFinished, onRendering }: Props) {
+export function RenderPanel({ episode, readOnly, missingCount = 0, beforeRender, onFinished, onRendering }: Props) {
   const [job, setJob] = useState<RenderJob | undefined>();
   const [watching, setWatching] = useState(false);
   const [starting, setStarting] = useState(false);
@@ -112,8 +114,8 @@ export function RenderPanel({ episode, readOnly, beforeRender, onFinished, onRen
 
   return (
     <section className="card render-panel" aria-label="เรนเดอร์">
-      <Button variant="primary" className="btn-block" loading={starting} disabled={readOnly || watching} onClick={startRender}>
-        เรนเดอร์คลิป →
+      <Button variant="primary" className="btn-block" loading={starting} disabled={readOnly || watching || missingCount > 0} onClick={startRender}>
+        {missingCount > 0 ? `ยังขาดภาพ ${missingCount} รูป` : 'เรนเดอร์คลิป →'}
       </Button>
       {watching && (
         <div className="render-progress" role="status">

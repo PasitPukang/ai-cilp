@@ -4,6 +4,7 @@ import { SettingsSchema, type Background, type Character, type Episode, type Scr
 import { api, ApiError, errorMessage, usePasteFlow } from '../api';
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
+import { MissingImages } from '../components/MissingImages';
 import { EpisodePreview } from '../components/EpisodePreview';
 import { PastePrompt } from '../components/PastePrompt';
 import { RenderPanel } from '../components/RenderPanel';
@@ -40,6 +41,7 @@ export function EpisodeEditor() {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [rewriting, setRewriting] = useState(false);
   const [generatingAll, setGeneratingAll] = useState(false);
+  const [missing, setMissing] = useState<Background[]>([]);
   const paste = usePasteFlow<Episode>();
 
   const rendering = episode?.status === 'rendering';
@@ -114,6 +116,30 @@ export function EpisodeEditor() {
       notify('error', errorMessage(e));
     }
   }, [id, applyEpisode, notify]);
+
+  const refreshMissing = useCallback(async () => {
+    try {
+      setMissing(await api.get<Background[]>(`/api/episodes/${id}/missing-images`));
+    } catch {
+      setMissing([]);
+    }
+  }, [id]);
+  // Re-check whenever the server's copy of the episode changes (load, autosave, rewrite).
+  const updatedAt = episode?.updatedAt;
+  useEffect(() => {
+    if (updatedAt) void refreshMissing();
+  }, [updatedAt, refreshMissing]);
+
+  /** An image arrived for a waiting background: refresh the library so the preview shows it, and the missing list. */
+  const imageUploaded = useCallback(async () => {
+    try {
+      const backgrounds = await api.get<Background[]>('/api/backgrounds');
+      setLoaded((l) => (l ? { ...l, backgrounds } : l));
+    } catch (e) {
+      notify('error', errorMessage(e));
+    }
+    await refreshMissing();
+  }, [notify, refreshMissing]);
 
   const backgroundMap = useMemo(() => byId(loaded?.backgrounds ?? []), [loaded]);
 
@@ -221,6 +247,8 @@ export function EpisodeEditor() {
           </p>
         </header>
 
+        <MissingImages missing={missing} onUploaded={() => void imageUploaded()} />
+
         {script.shots.map((shot, i) => (
           <ShotCard
             key={shot.id}
@@ -259,7 +287,7 @@ export function EpisodeEditor() {
           generatingAudio={generatingAll}
           onGenerateAudio={generateAll}
         />
-        <RenderPanel episode={episode} readOnly={readOnly} beforeRender={autosave.flush} onFinished={reloadEpisode} onRendering={markRendering} />
+        <RenderPanel episode={episode} readOnly={readOnly} missingCount={missing.length} beforeRender={autosave.flush} onFinished={reloadEpisode} onRendering={markRendering} />
       </aside>
 
       {confirm?.kind === 'rewrite' && (

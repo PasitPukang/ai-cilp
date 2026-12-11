@@ -5,6 +5,7 @@ import { Button } from '../components/Button';
 import { FilePicker } from '../components/FilePicker';
 import { Modal } from '../components/Modal';
 import { PastePrompt } from '../components/PastePrompt';
+import { ImagePromptCard } from '../components/ImagePromptCard';
 import { BackgroundThumb } from '../components/Thumbs';
 import { IMAGE_ACCEPT, checkImageFile } from '../imageFile';
 import { useToast } from '../toast';
@@ -100,6 +101,61 @@ function GenerateBackgroundForm({ onClose, onCreated }: FormProps) {
   );
 }
 
+function RequestBackgroundForm({ onClose, onCreated }: FormProps) {
+  const notify = useToast();
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [created, setCreated] = useState<Background | null>(null);
+  const nameId = useId();
+  const descriptionId = useId();
+
+  async function request() {
+    setBusy(true);
+    try {
+      setCreated(await api.post<Background>('/api/backgrounds/request', { name: name.trim(), description: description.trim() }));
+    } catch (e) {
+      notify('error', errorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (created) {
+    return (
+      <Modal title={`ฉาก ${created.name}`} onClose={() => onCreated(created)}>
+        <ImagePromptCard background={created} onUploaded={onCreated} />
+        <div className="row end">
+          <Button variant="ghost" onClick={() => onCreated(created)}>
+            ไว้ทีหลัง
+          </Button>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal title="เพิ่มฉากใหม่" onClose={() => !busy && onClose()}>
+      <div className="field">
+        <label htmlFor={nameId}>ชื่อ</label>
+        <input id={nameId} value={name} onChange={(e) => setName(e.target.value)} placeholder="เช่น ห้องนอนตอนกลางคืน" />
+      </div>
+      <div className="field">
+        <label htmlFor={descriptionId}>คำบรรยายภาษาไทย</label>
+        <textarea id={descriptionId} rows={4} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="เช่น ห้องนอนเด็กตอนกลางคืน มีเตียงไม้ หน้าต่างเห็นพระจันทร์" />
+      </div>
+      <div className="row end">
+        <Button variant="ghost" disabled={busy} onClick={onClose}>
+          ยกเลิก
+        </Button>
+        <Button variant="primary" loading={busy} disabled={!name.trim() || !description.trim()} onClick={request}>
+          สร้าง prompt
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
 function UploadBackgroundForm({ onClose, onCreated }: FormProps) {
   const notify = useToast();
   const [name, setName] = useState('');
@@ -124,7 +180,7 @@ function UploadBackgroundForm({ onClose, onCreated }: FormProps) {
     try {
       const { background: b, warning } = await api.post<{ background: Background; warning?: string }>('/api/backgrounds/upload', form);
       notify('success', `เพิ่มฉาก ${b.name} แล้ว`);
-      if (warning) notify('error', warning);
+      if (warning) notify('warning', warning);
       onCreated(b);
     } catch (e) {
       notify('error', errorMessage(e));
@@ -156,7 +212,7 @@ function UploadBackgroundForm({ onClose, onCreated }: FormProps) {
 export function Backgrounds() {
   const notify = useToast();
   const [backgrounds, setBackgrounds] = useState<Background[] | null>(null);
-  const [form, setForm] = useState<'generate' | 'upload' | null>(null);
+  const [form, setForm] = useState<'request' | 'generate' | 'upload' | null>(null);
 
   useEffect(() => {
     api
@@ -169,7 +225,10 @@ export function Backgrounds() {
   }, [notify]);
 
   const added = (b: Background) => {
-    setBackgrounds((list) => [...(list ?? []), b]);
+    setBackgrounds((list) => {
+      const l = list ?? [];
+      return l.some((x) => x.id === b.id) ? l.map((x) => (x.id === b.id ? b : x)) : [...l, b];
+    });
     setForm(null);
   };
 
@@ -182,8 +241,9 @@ export function Backgrounds() {
         </div>
         <div className="row">
           <Button onClick={() => setForm('upload')}>อัปโหลดรูปฉาก</Button>
-          <Button variant="primary" onClick={() => setForm('generate')}>
-            สร้างฉากจากคำบรรยาย
+          <Button onClick={() => setForm('generate')}>สร้างด้วย AI (SVG)</Button>
+          <Button variant="primary" onClick={() => setForm('request')}>
+            เพิ่มฉากใหม่
           </Button>
         </div>
       </header>
@@ -191,9 +251,10 @@ export function Backgrounds() {
       {backgrounds && backgrounds.length === 0 && <div className="card empty">ยังไม่มีฉากหลัง</div>}
       <div className="bg-grid">
         {backgrounds?.map((b) => (
-          <article key={b.id} className="card bg-card">
-            <BackgroundThumb background={b} width={160} />
+          <article key={b.id} className={`card bg-card${b.status === 'waiting' ? ' bg-card-waiting' : ''}`}>
+            {b.status === 'waiting' ? <span className="badge-waiting">รอภาพ</span> : <BackgroundThumb background={b} width={160} />}
             <h3>{b.name}</h3>
+            {b.status === 'waiting' && <ImagePromptCard background={b} onUploaded={added} />}
             {b.tags.length > 0 && (
               <div className="chips">
                 {b.tags.map((t) => (
@@ -207,6 +268,7 @@ export function Backgrounds() {
         ))}
       </div>
 
+      {form === 'request' && <RequestBackgroundForm onClose={() => setForm(null)} onCreated={added} />}
       {form === 'generate' && <GenerateBackgroundForm onClose={() => setForm(null)} onCreated={added} />}
       {form === 'upload' && <UploadBackgroundForm onClose={() => setForm(null)} onCreated={added} />}
     </div>

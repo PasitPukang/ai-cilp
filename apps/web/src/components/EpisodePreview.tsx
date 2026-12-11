@@ -15,6 +15,19 @@ type Props = {
   onGenerateAudio: () => void;
 };
 
+const escapeXml = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+/** A waiting background has no image yet: show a flat grey frame with its name in the middle. */
+function withPlaceholders(backgrounds: Record<string, Background>): Record<string, Background> {
+  return Object.fromEntries(
+    Object.entries(backgrounds).map(([id, b]) => {
+      if (b.status !== 'waiting') return [id, b];
+      const far = `<rect width="1300" height="1920" fill="#9a9a9a"/><text x="650" y="960" text-anchor="middle" dominant-baseline="middle" font-size="80" fill="#ffffff">${escapeXml(b.name)}</text>`;
+      return [id, { ...b, kind: 'svg' as const, layers: { far, mid: '', near: '' } }];
+    }),
+  );
+}
+
 /** Old audio would play the old words: the preview uses only fresh audio and estimates the rest. */
 function freshAudioOnly(script: Script, characters: Record<string, Character>, ttsModel: string): Script {
   return {
@@ -36,7 +49,7 @@ export function EpisodePreview({ script, characters, backgrounds, subtitleStyle,
     () => ({
       script: freshAudioOnly(deferred, characters, ttsModel),
       characters,
-      backgrounds,
+      backgrounds: withPlaceholders(backgrounds),
       subtitleStyle,
       assetBaseUrl: window.location.origin,
     }),

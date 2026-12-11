@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from 'react';
 
-type ToastKind = 'success' | 'error';
+type ToastKind = 'success' | 'error' | 'warning';
 type ToastItem = { id: number; kind: ToastKind; text: string };
 type Notify = (kind: ToastKind, text: string) => void;
 
