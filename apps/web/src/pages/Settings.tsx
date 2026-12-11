@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { Settings as ServerSettings } from '@clip/core';
+import { SettingsSchema, type Settings as ServerSettings } from '@clip/core';
 import { api, errorMessage } from '../api';
 import { Button } from '../components/Button';
 import { useToast } from '../toast';
@@ -12,6 +12,8 @@ type View = Omit<ServerSettings, 'claudeApiKey' | 'geminiApiKey' | 'azureKey'> &
 };
 type KeyField = 'claudeApiKey' | 'geminiApiKey' | 'azureKey';
 type Draft = Partial<Omit<View, KeyField>> & Partial<Record<KeyField, string>>;
+
+const DEFAULT_TTS_MODEL = SettingsSchema.parse({}).ttsModel;
 
 const PROVIDERS: { value: ServerSettings['llmProvider']; label: string; help: string }[] = [
   { value: 'claude-cli', label: 'Claude (แพ็กเกจของคุณ)', help: 'ใช้ Claude Code ที่ล็อกอินไว้ในเครื่อง ไม่ต้องมีคีย์' },
@@ -165,7 +167,23 @@ export function Settings() {
         </div>
       </Card>
 
-      <Card title="เสียงพากย์ Azure">
+      <Card title="เสียงพากย์">
+        <div className="field">
+          <label htmlFor="tts-model">รุ่นเสียง Gemini</label>
+          <input id="tts-model" value={value('ttsModel') ?? DEFAULT_TTS_MODEL} onChange={(e) => set({ ttsModel: e.target.value })} />
+        </div>
+        <label className="toggle">
+          <input
+            type="checkbox"
+            checked={(value('voiceFallback') ?? 'azure') === 'azure'}
+            onChange={(e) => {
+              const next = e.target.checked ? 'azure' : 'none';
+              if (next === saved.voiceFallback) setDraft(({ voiceFallback: _, ...r }) => r);
+              else set({ voiceFallback: next });
+            }}
+          />
+          <span>ใช้ Azure สำรองเมื่อ Gemini ใช้ไม่ได้</span>
+        </label>
         <div className="grid-2">
           {keyInput('azure-key', 'Azure Speech key', 'azureKey')}
           <div className="field">

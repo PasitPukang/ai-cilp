@@ -641,3 +641,18 @@ describe('static files', () => {
     expect((await app.inject({ method: 'GET', url: '/' })).statusCode).toBe(404);
   });
 });
+
+describe('series subtitle position merge', () => {
+  it('saving other fields never flips a stored bottom position back to top', async () => {
+    await start();
+    const url = `/api/series/${series().id}`;
+    repos.series.update(series().id, { subtitleStyle: { fontSize: 84, topPx: 260, position: 'bottom' } });
+    const res = await app.inject({ method: 'PUT', url, payload: { name: 'ชื่อใหม่', subtitleStyle: { fontSize: 80, topPx: 200 } } });
+    expect(res.statusCode).toBe(200);
+    expect(repos.series.get(series().id)?.subtitleStyle).toEqual({ fontSize: 80, topPx: 200, position: 'bottom' });
+    const narr = await app.inject({ method: 'PUT', url, payload: { narrator: { characterId: 'x' }, allowNewBackgrounds: true } });
+    expect(narr.statusCode).toBe(200);
+    expect(repos.series.get(series().id)).toMatchObject({ narrator: { characterId: 'x' }, allowNewBackgrounds: true });
+    expect(repos.series.get(series().id)?.subtitleStyle.position).toBe('bottom');
+  });
+});

@@ -1,4 +1,4 @@
-import { SLOTS, type Line, type Script, type Shot } from '@clip/core';
+import { NARRATOR_ID, SLOTS, type Line, type Script, type Shot } from '@clip/core';
 
 /** Pure helpers for editing a script in the episode editor. */
 
@@ -20,7 +20,8 @@ export function syncLine(line: Line, shot: Pick<Shot, 'characters'>): Line {
   const states = ids.map(
     (id): LineState => line.states.find((s) => s.characterId === id) ?? { characterId: id, expression: 'normal', action: 'idle' },
   );
-  const speakerId = ids.includes(line.speakerId) ? line.speakerId : ids[0];
+  // Narration keeps the reserved narrator; a dialogue speaker must be in the shot (a shot may have no one left).
+  const speakerId = line.kind === 'narration' || ids.includes(line.speakerId) || ids.length === 0 ? line.speakerId : ids[0];
   return { ...line, speakerId, states };
 }
 
@@ -29,7 +30,9 @@ export function syncShot(shot: Shot): Shot {
 }
 
 export function newLine(shot: Pick<Shot, 'characters'>): Line {
-  return syncLine({ id: newId(), speakerId: shot.characters[0].characterId, kind: 'dialogue', emotion: '', text: '', states: [], effects: [] }, shot);
+  const first = shot.characters[0]?.characterId;
+  const who = first ? { speakerId: first, kind: 'dialogue' as const } : { speakerId: NARRATOR_ID, kind: 'narration' as const };
+  return syncLine({ id: newId(), ...who, emotion: '', text: '', states: [], effects: [] }, shot);
 }
 
 /** A new shot continues the previous one's place and cast, with one empty line. */

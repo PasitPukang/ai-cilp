@@ -9,14 +9,14 @@ import { readMultipart } from './multipart';
 const WriteSubtitleStyle = z.object({
   fontSize: z.number().min(SUBTITLE_FONT_SIZE.min).max(SUBTITLE_FONT_SIZE.max),
   topPx: z.number(),
-  position: z.enum(['top', 'bottom']).default('top'),
+  position: z.enum(['top', 'bottom']),
 });
 const SeriesCreateSchema = SeriesSchema.omit({ id: true }).extend({
-  subtitleStyle: WriteSubtitleStyle.default({ fontSize: 84, topPx: 260, position: 'top' }),
+  subtitleStyle: WriteSubtitleStyle.extend({ position: WriteSubtitleStyle.shape.position.default('top') }).default({ fontSize: 84, topPx: 260, position: 'top' }),
   styleGuide: SeriesSchema.shape.styleGuide.default(''),
   captionTemplate: SeriesSchema.shape.captionTemplate.default(''),
 });
-const SeriesUpdateSchema = SeriesSchema.omit({ id: true }).extend({ subtitleStyle: WriteSubtitleStyle }).partial();
+const SeriesUpdateSchema = SeriesSchema.omit({ id: true }).extend({ subtitleStyle: WriteSubtitleStyle.partial() }).partial();
 
 type IdParams = { Params: { id: string } };
 
@@ -39,8 +39,11 @@ export function seriesRoutes(app: FastifyInstance, ctx: AppContext) {
   app.put<IdParams>('/series/:id', async (req) => {
     const patch = SeriesUpdateSchema.parse(req.body ?? {});
     checkCharacters(patch.characterIds);
-    if (!repos.series.get(req.params.id)) throw new NotFoundError('ไม่พบซีรีส์');
-    return repos.series.update(req.params.id, patch);
+    const stored = repos.series.get(req.params.id);
+    if (!stored) throw new NotFoundError('ไม่พบซีรีส์');
+    // A partial subtitle style never resets the fields it leaves out (e.g. position).
+    const { subtitleStyle: partialStyle, ...rest } = patch;
+    return repos.series.update(req.params.id, partialStyle ? { ...rest, subtitleStyle: { ...stored.subtitleStyle, ...partialStyle } } : rest);
   });
 
   app.post<IdParams>('/series/:id/reference', async (req) => {

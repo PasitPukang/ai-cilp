@@ -281,13 +281,13 @@ describe('Series', () => {
     renderAt('/series');
 
     await user.upload(await screen.findByLabelText('วิเคราะห์คลิปอ้างอิง'), new File(['v'], 'clip.mp4', { type: 'video/mp4' }));
-    await user.selectOptions(screen.getByRole('combobox'), 's2');
+    await user.selectOptions(screen.getByLabelText('ซีรีส์'), 's2');
     expect(screen.getByLabelText('แนวทางสไตล์')).toHaveValue('สไตล์ของอีกเรื่อง');
     finish(json({ styleGuide: 'ผลวิเคราะห์ของ s1' }));
     await waitFor(() => expect(screen.queryByText(/กำลังวิเคราะห์…/)).not.toBeInTheDocument());
     expect(screen.getByLabelText('แนวทางสไตล์')).toHaveValue('สไตล์ของอีกเรื่อง');
     // the result still belongs to s1: switching back shows it
-    await user.selectOptions(screen.getByRole('combobox'), 's1');
+    await user.selectOptions(screen.getByLabelText('ซีรีส์'), 's1');
     expect(screen.getByLabelText('แนวทางสไตล์')).toHaveValue('ผลวิเคราะห์ของ s1');
   });
 

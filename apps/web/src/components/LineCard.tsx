@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ACTIONS, EFFECTS, EXPRESSIONS, isAudioFresh, type Action, type Character, type Expression, type Line, type Shot } from '@clip/core';
+import { ACTIONS, EFFECTS, EXPRESSIONS, NARRATOR_ID, isAudioFresh, type Action, type Character, type Expression, type Line, type Series, type Shot } from '@clip/core';
+import { voiceForLine } from '../lineVoice';
 import { ACTION_LABEL, EFFECT_LABEL, EXPRESSION_LABEL } from '../labels';
 import { Button } from './Button';
 
@@ -9,6 +10,7 @@ type Props = {
   line: Line;
   shot: Shot;
   characters: Record<string, Character>;
+  narrator?: Series['narrator'];
   index: number;
   count: number;
   readOnly: boolean;
@@ -27,9 +29,11 @@ const nameOf = (characters: Record<string, Character>, id: string) => characters
 export function LineCard(p: Props) {
   const { line, shot, characters, readOnly } = p;
   const [showReading, setShowReading] = useState(Boolean(line.reading));
-  const speaker = characters[line.speakerId];
+  const voice = voiceForLine(line, characters, p.narrator);
   const noAudio = !line.audio;
-  const stale = !noAudio && (p.audioMissing || !speaker || !isAudioFresh(line, speaker.voice, speaker.voice.provider === 'gemini' ? p.ttsModel : undefined));
+  const stale = !noAudio && (p.audioMissing || !voice || !isAudioFresh(line, voice, voice.provider === 'gemini' ? p.ttsModel : undefined));
+  const isNarration = line.kind === 'narration';
+  const firstCharacter = shot.characters[0]?.characterId;
 
   const setState = (characterId: string, patch: { expression?: Expression; action?: Action }) =>
     p.onChange({ ...line, states: line.states.map((s) => (s.characterId === characterId ? { ...s, ...patch } : s)) });
@@ -42,21 +46,42 @@ export function LineCard(p: Props) {
   return (
     <div className="line-card">
       <div className="line-top">
-        <select
-          className="speaker-select"
-          aria-label="ผู้พูด"
-          value={line.speakerId}
-          disabled={readOnly}
-          onChange={(e) => p.onChange({ ...line, speakerId: e.target.value })}
-        >
-          {shot.characters.map((c) => (
-            <option key={c.characterId} value={c.characterId}>
-              {nameOf(characters, c.characterId)}
-            </option>
-          ))}
-        </select>
+        <div className="chips" role="group" aria-label="ชนิดบท">
+          <button
+            className="chip"
+            aria-pressed={isNarration}
+            disabled={readOnly}
+            onClick={() => !isNarration && p.onChange({ ...line, kind: 'narration', speakerId: NARRATOR_ID })}
+          >
+            ผู้บรรยาย
+          </button>
+          <button
+            className="chip"
+            aria-pressed={!isNarration}
+            disabled={readOnly || (isNarration && !firstCharacter)}
+            onClick={() => isNarration && firstCharacter && p.onChange({ ...line, kind: 'dialogue', speakerId: firstCharacter })}
+          >
+            บทพูด
+          </button>
+        </div>
+        {!isNarration && (
+          <select
+            className="speaker-select"
+            aria-label="ผู้พูด"
+            value={line.speakerId}
+            disabled={readOnly}
+            onChange={(e) => p.onChange({ ...line, speakerId: e.target.value })}
+          >
+            {shot.characters.map((c) => (
+              <option key={c.characterId} value={c.characterId}>
+                {nameOf(characters, c.characterId)}
+              </option>
+            ))}
+          </select>
+        )}
         {noAudio && <span className="badge badge-draft">ยังไม่มีเสียง</span>}
         {stale && <span className="badge badge-stale">เสียงเก่า</span>}
+        {line.audio?.fallback && <span className="badge badge-stale">เสียงสำรอง</span>}
         <span className="spacer" />
         <Button variant="ghost" className="btn-sm" loading={p.audioBusy === 'generating'} disabled={!line.text.trim()} onClick={p.onPlay}>
           {p.audioBusy === 'playing' ? '■ หยุด' : '▶ ฟัง'}
@@ -78,6 +103,15 @@ export function LineCard(p: Props) {
         readOnly={readOnly}
         placeholder="พิมพ์บทพูด…"
         onChange={(e) => p.onChange({ ...line, text: e.target.value })}
+      />
+
+      <input
+        aria-label="อารมณ์"
+        value={line.emotion}
+        maxLength={60}
+        readOnly={readOnly}
+        placeholder="อารมณ์ของบทนี้ เช่น โกรธจัด กระซิบ (เว้นว่างได้)"
+        onChange={(e) => p.onChange({ ...line, emotion: e.target.value })}
       />
 
       <button className="link-btn" aria-expanded={showReading} onClick={() => setShowReading((v) => !v)}>

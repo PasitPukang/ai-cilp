@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { SUBTITLE_FONT_SIZE, clampSubtitleFontSize, type Character, type Series as SeriesData } from '@clip/core';
+import { SUBTITLE_FONT_SIZE, clampSubtitleFontSize, type Character, type CharacterVoice, type Series as SeriesData } from '@clip/core';
 import { api, errorMessage } from '../api';
 import { Button } from '../components/Button';
 import { FilePicker } from '../components/FilePicker';
 import { Modal } from '../components/Modal';
+import { VoiceEditor } from '../components/VoiceEditor';
 import { readLastSeries, saveLastSeries } from '../lastSeries';
 import { useToast } from '../toast';
 
@@ -13,6 +14,8 @@ const TOP_PX = { min: 100, max: 600 };
 const PREVIEW_WIDTH = 180; // px for a 1080-wide frame
 const PREVIEW_SCALE = PREVIEW_WIDTH / 1080;
 const MAX_PER_SHOT = 3;
+const SEPARATE = 'separate';
+const DEFAULT_NARRATOR_VOICE: CharacterVoice = { provider: 'azure', voiceName: 'th-TH-PremwadeeNeural', pitchPct: 0, ratePct: 0 };
 
 // Series saved before the cap may hold a bigger size; show (and later save) the clamped one.
 const toDraft = ({ id: _id, ...rest }: SeriesData): Draft => ({
@@ -82,7 +85,7 @@ export function Series() {
   const fileRef = useRef<HTMLInputElement>(null);
   const seriesIdRef = useRef('');
   seriesIdRef.current = seriesId;
-  const ids = { name: useId(), bible: useId(), style: useId(), caption: useId(), size: useId(), top: useId(), ref: useId() };
+  const ids = { narrator: useId(), position: useId(), name: useId(), bible: useId(), style: useId(), caption: useId(), size: useId(), top: useId(), ref: useId() };
 
   useEffect(() => {
     api
@@ -149,6 +152,14 @@ export function Series() {
       if (fileRef.current) fileRef.current.value = '';
     }
   }
+
+  const narrator = draft?.narrator ?? {};
+  const narratorChoice = narrator.characterId ?? (narrator.voice ? SEPARATE : '');
+  const chooseNarrator = (choice: string) =>
+    update({
+      narrator:
+        choice === '' ? {} : choice === SEPARATE ? { voice: narrator.voice ?? DEFAULT_NARRATOR_VOICE } : { characterId: choice },
+    });
 
   const toggleCharacter = (id: string) =>
     update({ characterIds: draft!.characterIds.includes(id) ? draft!.characterIds.filter((c) => c !== id) : [...draft!.characterIds, id] });
@@ -226,6 +237,33 @@ export function Series() {
           </section>
 
           <section className="card settings-card">
+            <h2>ผู้บรรยาย</h2>
+            <div className="field">
+              <label htmlFor={ids.narrator}>ผู้บรรยาย</label>
+              <select id={ids.narrator} value={narratorChoice} onChange={(e) => chooseNarrator(e.target.value)}>
+                <option value="">ยังไม่ตั้งผู้บรรยาย</option>
+                {characters
+                  .filter((c) => draft.characterIds.includes(c.id))
+                  .map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                <option value={SEPARATE}>เสียงแยก</option>
+              </select>
+              <p className="hint">ใช้อ่านบทบรรยายที่ไม่ใช่คำพูดของตัวละคร เลือกตัวละครในซีรีส์หรือตั้งเสียงแยกก็ได้</p>
+            </div>
+            {narratorChoice === SEPARATE && narrator.voice && (
+              <VoiceEditor voice={narrator.voice} onChange={(voice) => update({ narrator: { voice } })} />
+            )}
+            <label className="toggle">
+              <input type="checkbox" checked={draft.allowNewBackgrounds ?? false} onChange={(e) => update({ allowNewBackgrounds: e.target.checked })} />
+              <span>ให้ AI ขอฉากใหม่ได้</span>
+            </label>
+            <p className="hint">เปิดแล้ว AI เขียนบทอาจขอฉากที่ยังไม่มีในคลัง (ต้องมีรูปก่อนเรนเดอร์)</p>
+          </section>
+
+          <section className="card settings-card">
             <h2>แคปชันและซับไตเติล</h2>
             <div className="field">
               <label htmlFor={ids.caption}>แม่แบบแคปชัน</label>
@@ -236,6 +274,17 @@ export function Series() {
                 onChange={(e) => update({ captionTemplate: e.target.value })}
                 placeholder="เช่น ตอนใหม่มาแล้ว! กดติดตามไว้ไม่พลาดตอนต่อไป #การ์ตูนไทย"
               />
+            </div>
+            <div className="field">
+              <label htmlFor={ids.position}>ตำแหน่งซับไตเติล</label>
+              <select
+                id={ids.position}
+                value={draft.subtitleStyle.position ?? 'top'}
+                onChange={(e) => update({ subtitleStyle: { ...draft.subtitleStyle, position: e.target.value as 'top' | 'bottom' } })}
+              >
+                <option value="top">ซับด้านบน</option>
+                <option value="bottom">ซับด้านล่าง</option>
+              </select>
             </div>
             <div className="subtitle-settings">
               <div className="subtitle-controls">

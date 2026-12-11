@@ -1,4 +1,4 @@
-import { CAMERAS, SLOTS, type Background, type Camera, type Character, type Line, type Shot, type Slot } from '@clip/core';
+import { CAMERAS, SLOTS, type Background, type Camera, type Character, type Line, type Series, type Shot, type Slot } from '@clip/core';
 import { CAMERA_LABEL, FACING_LABEL, SLOT_LABEL } from '../labels';
 import { freeSlot, move, newLine, syncShot } from '../scriptOps';
 import { Button } from './Button';
@@ -14,6 +14,7 @@ type Props = {
   /** The series cast, in series order. */
   cast: Character[];
   characters: Record<string, Character>;
+  narrator?: Series['narrator'];
   backgrounds: Background[];
   audioBusy: Record<string, AudioBusy>;
   missingAudio: Set<string>;
@@ -26,6 +27,7 @@ type Props = {
 };
 
 const MAX_CHARACTERS = 3;
+const LAST_CHARACTER_HINT = 'ช็อตนี้มีบทพูด ต้องมีตัวละครอย่างน้อย 1 ตัว';
 
 export function ShotCard(p: Props) {
   const { shot, readOnly, cast, characters } = p;
@@ -34,6 +36,7 @@ export function ShotCard(p: Props) {
     update({ characters: shot.characters.map((c, ci) => (ci === i ? { ...c, ...patch } : c)) });
   const setLines = (lines: Line[]) => p.onChange({ ...shot, lines });
 
+  const hasDialogue = shot.lines.some((l) => l.kind !== 'narration');
   const inShot = new Set(shot.characters.map((c) => c.characterId));
   const nextCharacter = cast.find((c) => !inShot.has(c.id));
   const addCharacter = () =>
@@ -100,7 +103,8 @@ export function ShotCard(p: Props) {
             <button
               className="icon-btn"
               aria-label={`เอา ${characters[placed.characterId]?.name ?? ''} ออกจากช็อต`}
-              disabled={readOnly || shot.characters.length === 1}
+              disabled={readOnly || (shot.characters.length === 1 && hasDialogue)}
+              title={shot.characters.length === 1 && hasDialogue ? LAST_CHARACTER_HINT : undefined}
               onClick={() => update({ characters: shot.characters.filter((_, ci) => ci !== i) })}
             >
               ✕
@@ -121,6 +125,7 @@ export function ShotCard(p: Props) {
             line={line}
             shot={shot}
             characters={characters}
+            narrator={p.narrator}
             index={li}
             count={shot.lines.length}
             readOnly={readOnly}

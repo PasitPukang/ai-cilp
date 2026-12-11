@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AZURE_THAI_VOICES, type AzureThaiVoice, type Background, type Character, type CharacterVoice } from '@clip/core';
+import type { Background, Character, CharacterVoice } from '@clip/core';
 import { PLACEHOLDER_BACKGROUND } from '@clip/video';
 import { api, errorMessage, usePasteFlow } from '../api';
 import { Button } from '../components/Button';
@@ -8,40 +8,31 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 import { FilePicker } from '../components/FilePicker';
 import { Modal } from '../components/Modal';
 import { PastePrompt } from '../components/PastePrompt';
+import { VoiceEditor } from '../components/VoiceEditor';
 import { RigPreview } from '../components/RigPreview';
 import { CharacterThumb } from '../components/Thumbs';
 import { IMAGE_ACCEPT, checkImageFile } from '../imageFile';
-import { VOICE_LABEL } from '../labels';
 import { useToast } from '../toast';
 
 const LOCK_WARNING = 'ล็อกแล้วจะแก้หน้าตาไม่ได้ (แก้เสียงได้)';
-const VOICE_BOUND = 50;
-
-function Slider({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
-  const id = useId();
-  return (
-    <div className="slider-field">
-      <label htmlFor={id}>{label}</label>
-      <input id={id} type="range" min={-VOICE_BOUND} max={VOICE_BOUND} step={1} value={value} onChange={(e) => onChange(Number(e.target.value))} />
-      <output htmlFor={id}>{value > 0 ? `+${value}` : value}%</output>
-    </div>
-  );
-}
 
 function VoiceSection({ character, name, onSaved }: { character: Character; name: string; onSaved: (c: Character) => void }) {
   const notify = useToast();
   const [voice, setVoice] = useState<CharacterVoice>(character.voice);
+  const [emotion, setEmotion] = useState('');
   const [testing, setTesting] = useState(false);
   const [saving, setSaving] = useState(false);
-  const selectId = useId();
+  const emotionId = useId();
 
   async function test() {
     setTesting(true);
     try {
-      const { file } = await api.post<{ file: string }>(`/api/characters/${character.id}/voice-test`, {
+      const { file, fallback } = await api.post<{ file: string; fallback?: boolean }>(`/api/characters/${character.id}/voice-test`, {
         text: `สวัสดีครับ ผมชื่อ ${name.trim() || character.name}`,
         voice,
+        ...(voice.provider === 'gemini' && emotion.trim() ? { emotion: emotion.trim() } : {}),
       });
+      if (fallback) notify('warning', 'Gemini ใช้ไม่ได้ตอนนี้ เสียงที่ได้ยินเป็นเสียงสำรอง Azure');
       await new Audio(`/files/audio/${file}`).play();
     } catch (e) {
       notify('error', errorMessage(e));
@@ -62,30 +53,16 @@ function VoiceSection({ character, name, onSaved }: { character: Character; name
     }
   }
 
-  if (voice.provider !== 'azure') {
-    return (
-      <section className="detail-section" aria-label="เสียงตัวละคร">
-        <h3>เสียงพากย์</h3>
-        <p>ยังไม่รองรับการแก้ไขเสียง Gemini ในหน้านี้</p>
-      </section>
-    );
-  }
-
   return (
     <section className="detail-section" aria-label="เสียงตัวละคร">
       <h3>เสียงพากย์</h3>
-      <div className="field">
-        <label htmlFor={selectId}>เสียง</label>
-        <select id={selectId} value={voice.voiceName} onChange={(e) => setVoice({ ...voice, voiceName: e.target.value as AzureThaiVoice })}>
-          {AZURE_THAI_VOICES.map((v) => (
-            <option key={v} value={v}>
-              {VOICE_LABEL[v]}
-            </option>
-          ))}
-        </select>
-      </div>
-      <Slider label="ระดับเสียง" value={voice.pitchPct} onChange={(pitchPct) => setVoice({ ...voice, pitchPct })} />
-      <Slider label="ความเร็ว" value={voice.ratePct} onChange={(ratePct) => setVoice({ ...voice, ratePct })} />
+      <VoiceEditor voice={voice} onChange={setVoice} />
+      {voice.provider === 'gemini' && (
+        <div className="field">
+          <label htmlFor={emotionId}>ลองอารมณ์</label>
+          <input id={emotionId} value={emotion} maxLength={60} placeholder="เช่น โกรธจัด กระซิบ (ใช้ตอนทดสอบเท่านั้น)" onChange={(e) => setEmotion(e.target.value)} />
+        </div>
+      )}
       <div className="row">
         <Button loading={testing} onClick={test}>
           ทดสอบเสียง

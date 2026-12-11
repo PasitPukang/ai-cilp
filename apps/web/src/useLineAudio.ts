@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isAudioFresh, type Character, type Line } from '@clip/core';
+import { isAudioFresh, type Character, type Line, type Series } from '@clip/core';
+import { voiceForLine } from './lineVoice';
 import { api, ApiError, errorMessage } from './api';
 import type { AudioBusy } from './components/LineCard';
 
 type Options = {
   episodeId: string;
   characters: Record<string, Character>;
+  narrator?: Series['narrator'];
   /** Settings ttsModel: part of the cache hash of Gemini lines. */
   ttsModel: string;
   readOnly: boolean;
@@ -17,7 +19,7 @@ type Options = {
 };
 
 /** ▶ ฟัง / 🔄 สร้างเสียงใหม่ for single lines; one line plays at a time. */
-export function useLineAudio({ episodeId, characters, ttsModel, readOnly, flush, onAudio, onError, onConflict }: Options) {
+export function useLineAudio({ episodeId, characters, narrator, ttsModel, readOnly, flush, onAudio, onError, onConflict }: Options) {
   const [busy, setBusyMap] = useState<Record<string, AudioBusy>>({});
   const [missing, setMissing] = useState<Set<string>>(() => new Set());
   const player = useRef<{ lineId: string; audio: HTMLAudioElement } | null>(null);
@@ -89,7 +91,7 @@ export function useLineAudio({ episodeId, characters, ttsModel, readOnly, flush,
 
   async function play(line: Line) {
     if (busy[line.id] === 'playing') return stop();
-    const voice = characters[line.speakerId]?.voice;
+    const voice = voiceForLine(line, characters, narrator);
     const fresh = Boolean(voice && line.audio && isAudioFresh(line, voice, voice.provider === 'gemini' ? ttsModel : undefined) && !missing.has(line.id));
     if (fresh && (await playFile(line.id, line.audio!.file))) return;
     // Stale, never made, or the file is gone: make it, then play.

@@ -101,6 +101,7 @@ export function EpisodeEditor() {
   const audio = useLineAudio({
     episodeId: id,
     characters: loaded?.characters ?? {},
+    narrator: loaded?.series.narrator,
     ttsModel: loaded?.ttsModel ?? DEFAULT_TTS_MODEL,
     readOnly,
     flush: autosave.flush,
@@ -258,6 +259,7 @@ export function EpisodeEditor() {
             readOnly={readOnly}
             cast={loaded.cast}
             characters={loaded.characters}
+            narrator={loaded.series.narrator}
             backgrounds={loaded.backgrounds}
             audioBusy={audio.busy}
             missingAudio={audio.missing}
@@ -280,6 +282,7 @@ export function EpisodeEditor() {
         <EpisodePreview
           script={script}
           characters={loaded.characters}
+          narrator={loaded.series.narrator}
           backgrounds={backgroundMap}
           subtitleStyle={loaded.series.subtitleStyle}
           ttsModel={loaded.ttsModel}
