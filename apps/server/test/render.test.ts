@@ -262,6 +262,7 @@ describe('renderEpisode', () => {
     expect(h).toMatch(/^[0-9a-f]{64}$/);
     expect(renderHash({ ...props, assetBaseUrl: 'http://elsewhere:1' })).toBe(h);
     expect(renderHash({ ...props, subtitleStyle: { fontSize: 1, topPx: 1, position: 'top' } })).not.toBe(h);
+    expect(renderHash({ ...props, subtitleStyle: { ...props.subtitleStyle, position: 'bottom' } })).not.toBe(h);
     const [cid, ch] = Object.entries(props.characters)[0];
     expect(renderHash({ ...props, characters: { ...props.characters, [cid]: { ...ch, voice: { provider: 'azure' as const, voiceName: 'th-TH-NiwatNeural' as const, pitchPct: 5, ratePct: 0 } } } })).not.toBe(h);
     const [bid, bg] = Object.entries(props.backgrounds)[0];

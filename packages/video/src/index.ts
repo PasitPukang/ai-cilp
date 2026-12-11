@@ -4,7 +4,7 @@ export * from './autoMotion';
 export * from './CharacterView';
 export * from './placeholders';
 export * from './camera';
-export { Episode, calculateEpisodeMetadata, stateAt, type EpisodeRenderProps } from './Episode';
+export { Episode, calculateEpisodeMetadata, isSpeaking, stateAt, type EpisodeRenderProps } from './Episode';
 export { DEFAULT_EPISODE_PROPS } from './defaultEpisode';
 export { Background, type BackgroundProps } from './Background';
 export { SUBTITLE_BOX_WIDTH, SUBTITLE_MAX_TEXT_WIDTH, estimateLineWidth, subtitleFitScale } from './subtitleFit';

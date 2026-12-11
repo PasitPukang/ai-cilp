@@ -73,6 +73,11 @@ function mouthAt(line: Script['shots'][number]['lines'][number], frameInLine: nu
   return MOUTH_FALLBACK[Math.floor(frameInLine / 3) % MOUTH_FALLBACK.length];
 }
 
+/** Narration never moves a mouth; dialogue moves the speaker's. */
+export function isSpeaking(line: Script['shots'][number]['lines'][number], characterId: string): boolean {
+  return line.kind !== 'narration' && line.speakerId === characterId;
+}
+
 type ShotViewProps = EpisodeRenderProps & { shotIndex: number };
 
 const ShotView: React.FC<ShotViewProps> = ({ script, characters, backgrounds, assetBaseUrl, shotIndex }) => {
@@ -105,7 +110,7 @@ const ShotView: React.FC<ShotViewProps> = ({ script, characters, backgrounds, as
             // A carried-over one-shot action has finished: stay off-screen after walk_out, otherwise idle.
             const action: Action = explicit || state.action === 'walk_out' ? state.action : 'idle';
             const aFrame = explicit ? frameInLine : tLine.durationInFrames;
-            const speaking = line.speakerId === placed.characterId;
+            const speaking = isSpeaking(line, placed.characterId);
             const mouth = speaking ? mouthAt(line, frameInLine, tLine.audioFrames) : 0;
             const pose = combinePoses(
               actionPose(action, { frame: aFrame, durationInFrames: tLine.durationInFrames, fps }, slotX),
@@ -130,7 +135,7 @@ const ShotView: React.FC<ShotViewProps> = ({ script, characters, backgrounds, as
             );
           })}
           {tShot.lines.map((tl, i) => {
-            const placed = shot.characters.find((c) => c.characterId === shot.lines[i].speakerId);
+            const placed = shot.lines[i].kind === 'narration' ? undefined : shot.characters.find((c) => c.characterId === shot.lines[i].speakerId);
             const effects = shot.lines[i].effects;
             if (!placed || effects.length === 0) return null;
             const unit = CHAR_HEIGHT / 800;
@@ -161,7 +166,7 @@ export const Episode: React.FC<EpisodeRenderProps> = (props) => {
             return (
               <Sequence key={tLine.lineIndex} from={tLine.from - tShot.from} durationInFrames={tLine.durationInFrames}>
                 {line.audio ? <Audio src={`${assetBaseUrl}/files/audio/${line.audio.file}`} /> : null}
-                <Subtitles text={line.text} durationMs={speechMs} fontSize={subtitleStyle.fontSize} topPx={subtitleStyle.topPx} />
+                <Subtitles text={line.text} durationMs={speechMs} fontSize={subtitleStyle.fontSize} topPx={subtitleStyle.topPx} position={subtitleStyle.position} />
               </Sequence>
             );
           })}

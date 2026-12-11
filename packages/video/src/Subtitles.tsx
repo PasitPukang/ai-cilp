@@ -34,11 +34,13 @@ export type SubtitlesProps = {
   /** speech duration used to time the pages */
   durationMs: number;
   fontSize: number;
+  /** margin from the chosen edge (top or bottom) */
   topPx: number;
+  position?: 'top' | 'bottom';
 };
 
 /** Shows one page at a time; the frame is the one of the enclosing line Sequence. */
-export const Subtitles: React.FC<SubtitlesProps> = ({ text, durationMs, fontSize: rawFontSize, topPx }) => {
+export const Subtitles: React.FC<SubtitlesProps> = ({ text, durationMs, fontSize: rawFontSize, topPx, position = 'top' }) => {
   const fontReady = useKanitFont();
   const fontSize = clampSubtitleFontSize(rawFontSize);
   const frame = useCurrentFrame();
@@ -51,13 +53,14 @@ export const Subtitles: React.FC<SubtitlesProps> = ({ text, durationMs, fontSize
   // block down. Measured only after the font is loaded, so frames are deterministic.
   const widths = page.lines.map((l) => (fontReady ? measureLineWidth(l, fontSize, SUBTITLE_FONT) : undefined) ?? estimateLineWidth(l, fontSize));
   const scale = subtitleFitScale(widths);
+  const lineHeightPx = fontSize * 1.2;
   return (
     <div
       style={{
         position: 'absolute',
         left: 40,
         right: 40,
-        top: topPx,
+        ...(position === 'bottom' ? { bottom: topPx } : { top: topPx }),
         textAlign: 'center',
         fontFamily: `${SUBTITLE_FONT}, sans-serif`,
         fontWeight: 800,
@@ -67,12 +70,23 @@ export const Subtitles: React.FC<SubtitlesProps> = ({ text, durationMs, fontSize
         WebkitTextStroke: '14px #000',
         paintOrder: 'stroke fill',
         whiteSpace: 'nowrap',
-        transform: scale < 1 ? `scale(${scale})` : undefined,
-        transformOrigin: 'top center',
       }}
     >
       {page.lines.map((line, i) => (
-        <div key={i}>{line}</div>
+        // The row reserves the scaled height; flex centring keeps a line wider than the box
+        // overflowing equally on both sides (plain text-align would start-align the overflow).
+        <div key={i} style={{ display: 'flex', justifyContent: 'center', textAlign: 'center', height: lineHeightPx * scale }}>
+          <span
+            data-subtitle-line=""
+            style={{
+              display: 'inline-block',
+              transform: scale < 1 ? `scale(${scale})` : undefined,
+              transformOrigin: 'center top',
+            }}
+          >
+            {line}
+          </span>
+        </div>
       ))}
     </div>
   );
