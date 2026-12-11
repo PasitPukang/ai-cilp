@@ -65,7 +65,8 @@ export function episodeRoutes(app: FastifyInstance, ctx: AppContext) {
       if (!series) throw new NotFoundError('ไม่พบซีรีส์ของตอนนี้');
       const schema = makeScriptSchema({
         characterIds: series.characterIds,
-        backgroundIds: repos.backgrounds.list().map((b) => b.id),
+        backgroundIds: repos.backgrounds.list().map((b) => b.id), // ready and waiting are both real library ids
+        allowNewBackgrounds: false,
       });
       const script = withStoredAudio(schema.parse(body.script), episode.script);
       scriptChanged = JSON.stringify(script) !== JSON.stringify(episode.script);

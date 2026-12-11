@@ -6,6 +6,7 @@ import {
   EFFECTS,
   EXPRESSIONS,
   SLOTS,
+  NARRATOR_ID,
   makeScriptSchema,
   type Background,
   type Character,
@@ -17,6 +18,7 @@ import { generateValidated } from '../llm/generateValidated';
 import type { LlmClient } from '../llm/types';
 import { NotFoundError, type Repos } from '../db/repos';
 import { EpisodeRenderingError } from './episodeErrors';
+import { buildImagePrompt } from './imagePrompt';
 
 export interface ScriptDeps {
   repos: Repos;
@@ -82,7 +84,18 @@ export function buildScriptPrompt(ctx: {
       characters.map((c) => `- id: ${c.id} | ชื่อ: ${c.name} | นิสัย: ${c.personality}`).join('\n'),
   );
   parts.push(
-    '## ฉากหลัง (ใช้ id ตามที่ระบุเท่านั้น)\n' + backgrounds.map((b) => `- id: ${b.id} | ชื่อ: ${b.name}`).join('\n'),
+    '## ฉากหลัง (ใช้ id ตามที่ระบุเท่านั้น)\n' +
+      backgrounds
+        .filter((b) => b.status === 'ready')
+        .map((b) => `- id: ${b.id} | ชื่อ: ${b.name}${b.description ? ` | ลักษณะ: ${b.description}` : ''}`)
+        .join('\n'),
+  );
+  parts.push(
+    series.allowNewBackgrounds
+      ? '## ฉากหลังใหม่\n' +
+          'ควรใช้ฉากหลังในรายการก่อน แต่ถ้าจำเป็นจริงๆ ให้ใช้ backgroundId เป็น "new:<key>" (key = ชื่อสั้นภาษาอังกฤษแบบ slug เช่น "new:night-market") ' +
+          'และใส่ฉากนั้นใน newBackgrounds ระดับบนสุดของ JSON เป็น [{ "key": "night-market", "name": "ชื่อฉาก", "description": "คำอธิบายฉากหลังให้ละเอียด (ไม่มีคน ไม่มีตัวหนังสือ)" }]'
+      : '## ฉากหลังใหม่\nใช้ได้เฉพาะฉากหลังในรายการเท่านั้น',
   );
   parts.push(
     '## ค่าที่อนุญาต (ต้องใช้ค่าภาษาอังกฤษตามนี้เท่านั้น)\n' +
@@ -101,7 +114,11 @@ export function buildScriptPrompt(ctx: {
       '- บรรทัดแรกต้องเป็นฮุกที่ดึงคนดูทันที',
       '- ตอนท้ายต้องมีมุกตบ (punchline)',
       '- ทุกบรรทัดต้องมี states ของตัวละครทุกตัวที่อยู่ในช็อตนั้นครบ',
-      '- ผู้พูด (speakerId) ต้องเป็นตัวละครที่อยู่ในช็อตนั้น',
+      `- เรื่องเล่าบางส่วนเป็นเสียงบรรยาย (kind: "narration") ผู้เล่าคือผู้บรรยายตามที่อธิบายในซีรีส์ เล่าเป็นบุรุษที่หนึ่งว่า "ฉัน" และ speakerId ของบรรทัดบรรยายต้องเป็น "${NARRATOR_ID}" เท่านั้น`,
+      '- บทพูดของตัวละคร (kind: "dialogue") ต้องมี speakerId เป็นตัวละครที่อยู่ในช็อตนั้น',
+      '- ช็อตที่ไม่มีตัวละครเลย (characters: []) ใช้ได้เฉพาะเมื่อทุกบรรทัดในช็อตเป็นบรรยาย',
+      '- ผสมเสียงบรรยายกับบทพูดให้สมดุล โดยมีบทพูดอย่างน้อย 30% ของทุกบรรทัด',
+      '- ทุกบรรทัดต้องมี emotion เป็นวลีไทยสั้นๆ บอกอารมณ์การพูด เช่น ตื่นเต้น, สะอื้น, กระซิบ',
       '- หนึ่งช็อตมีตัวละครได้ไม่เกิน 3 ตัว',
       '- เนื้อหาต้องคิดขึ้นใหม่เองทั้งหมด ห้ามลอกเนื้อเรื่อง ตัวละคร หรือมุกจากช่องอื่น',
       '- caption ยาวไม่เกิน 150 ตัวอักษร',
@@ -130,8 +147,10 @@ export function buildScriptPrompt(ctx: {
               characters: [{ characterId: '<id ตัวละคร>', slot: 'center', facing: 'right' }],
               lines: [
                 {
+                  kind: 'dialogue',
                   speakerId: '<id ตัวละคร>',
                   text: 'บทพูด',
+                  emotion: 'ตื่นเต้น',
                   states: [{ characterId: '<id ตัวละคร>', expression: 'happy', action: 'idle' }],
                   effects: [],
                 },
@@ -141,7 +160,8 @@ export function buildScriptPrompt(ctx: {
         },
         null,
         2,
-      ),
+      ) +
+      `\n(บรรทัดบรรยายใช้ kind: "narration", speakerId: "${NARRATOR_ID}")`,
   );
   parts.push('ตอบเป็น JSON อย่างเดียว ไม่ต้องมีคำอธิบาย');
   return parts.join('\n\n');
@@ -167,6 +187,47 @@ function freshIds(raw: unknown): unknown {
   return script;
 }
 
+const NewBackgroundsSchema = z
+  .array(z.object({ key: z.string().min(1), name: z.string().min(1), description: z.string().min(1) }))
+  .default([]);
+type NewBackground = z.infer<typeof NewBackgroundsSchema>[number];
+
+/** Replaces every `new:<key>` background id with a library background (reused by key, else a new waiting one). */
+export function resolveNewBackgrounds(
+  script: Script,
+  newBackgrounds: NewBackground[],
+  repos: Repos,
+  styleGuide = '',
+): Script {
+  const resolved = new Map<string, string>();
+  const out = structuredClone(script);
+  for (const shot of out.shots) {
+    if (!shot.backgroundId.startsWith('new:')) continue;
+    const key = shot.backgroundId.slice('new:'.length);
+    let id = resolved.get(key);
+    if (!id) {
+      const existing = repos.backgrounds.list().find((b) => b.key === key);
+      if (existing) id = existing.id;
+      else {
+        const def = newBackgrounds.find((n) => n.key === key);
+        if (!def) throw new Error(`ไม่พบรายละเอียดฉากหลังใหม่ "${key}"`);
+        id = repos.backgrounds.create({
+          kind: 'image',
+          status: 'waiting',
+          name: def.name,
+          description: def.description,
+          key,
+          prompt: buildImagePrompt(def.description, styleGuide),
+          tags: [],
+        }).id;
+      }
+      resolved.set(key, id);
+    }
+    shot.backgroundId = id;
+  }
+  return out;
+}
+
 function loadContext(seriesId: string, repos: Repos) {
   const series = repos.series.get(seriesId);
   if (!series) throw new NotFoundError('ไม่พบซีรีส์');
@@ -174,8 +235,8 @@ function loadContext(seriesId: string, repos: Repos) {
     .map((id) => repos.characters.get(id))
     .filter((c): c is Character => !!c);
   if (characters.length === 0) throw new Error('ซีรีส์นี้ยังไม่มีตัวละคร');
-  const backgrounds = repos.backgrounds.list();
-  if (backgrounds.length === 0) throw new Error('ยังไม่มีฉากหลัง');
+  const backgrounds = repos.backgrounds.list().filter((b) => b.status === 'ready');
+  if (backgrounds.length === 0 && !series.allowNewBackgrounds) throw new Error('ยังไม่มีฉากหลัง');
   return { series, characters, backgrounds };
 }
 
@@ -193,14 +254,41 @@ async function generateScript(
     .filter((r) => r.number !== excludeNumber)
     .slice(0, 10);
   const prompt = buildScriptPrompt({ series, characters, backgrounds, recent, idea });
-  const schema = z.preprocess(
-    freshIds,
-    makeScriptSchema({
-      characterIds: characters.map((c) => c.id),
-      backgroundIds: backgrounds.map((b) => b.id),
-    }),
-  );
-  return generateValidated(llm, { prompt, pastedResponse }, schema as z.ZodType<Script, z.ZodTypeDef, unknown>);
+  const scriptSchema = makeScriptSchema({
+    characterIds: characters.map((c) => c.id),
+    backgroundIds: backgrounds.map((b) => b.id),
+    allowNewBackgrounds: series.allowNewBackgrounds,
+  });
+  // The LLM answer is the script plus an optional top-level `newBackgrounds`, which is not part of Script.
+  const schema = z.unknown().transform((raw, ctx) => {
+    const parsed = scriptSchema.safeParse(freshIds(raw));
+    if (!parsed.success) {
+      parsed.error.issues.forEach((i) => ctx.addIssue(i));
+      return z.NEVER;
+    }
+    const rawNew = (raw as { newBackgrounds?: unknown } | null)?.newBackgrounds;
+    const nb = NewBackgroundsSchema.safeParse(rawNew);
+    if (!nb.success) {
+      nb.error.issues.forEach((i) => ctx.addIssue({ ...i, path: ['newBackgrounds', ...i.path] }));
+      return z.NEVER;
+    }
+    const known = new Set(nb.data.map((n) => n.key));
+    parsed.data.shots.forEach((shot, si) => {
+      if (shot.backgroundId.startsWith('new:') && !known.has(shot.backgroundId.slice(4))) {
+        const key = shot.backgroundId.slice(4);
+        const exists = repos.backgrounds.list().some((b) => b.key === key);
+        if (!exists)
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ['shots', si, 'backgroundId'],
+            message: `"${shot.backgroundId}" is missing from newBackgrounds`,
+          });
+      }
+    });
+    return { script: parsed.data, newBackgrounds: nb.data };
+  });
+  const result = await generateValidated(llm, { prompt, pastedResponse }, schema);
+  return resolveNewBackgrounds(result.script, result.newBackgrounds, repos, series.styleGuide);
 }
 
 export async function draftEpisode(
