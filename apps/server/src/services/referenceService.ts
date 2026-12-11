@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { NotFoundError, type Repos } from '../db/repos';
 import type { LlmClient } from '../llm/types';
-import { resolveFfmpegPath } from '../render/renderEpisode';
+import { resolveFfmpegPath } from '../media/ffmpegPath';
 import { UploadError } from './uploadError';
 
 export const UNSUPPORTED_VIDEO_MESSAGE = 'รองรับเฉพาะไฟล์วิดีโอ MP4, MOV, WEBM, MKV';

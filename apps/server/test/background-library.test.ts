@@ -107,7 +107,7 @@ describe('POST /api/backgrounds/upload', () => {
   it('stores a normalised png', async () => {
     const res = await upload('a.webp', makeImage(1080, 1920, 'webp'));
     expect(res.statusCode).toBe(200);
-    const bg = res.json();
+    const bg = res.json().background;
     expect(bg).toMatchObject({ kind: 'image', status: 'ready' });
     expect(bg.imageFile).toMatch(/\.png$/);
     expect(size(fs.readFileSync(path.join(tmp, 'uploads', bg.imageFile)))).toEqual({ width: 1300, height: 1920 });
@@ -232,5 +232,97 @@ describe('render guard', () => {
     const res = await app.inject({ method: 'GET', url: `/api/episodes/${e.id}/missing-images` });
     expect(res.statusCode).toBe(200);
     expect(res.json().map((b: { id: string }) => b.id)).toEqual([used.id]);
+  });
+});
+
+describe('normalizeBackgroundImage hardening', () => {
+  const sleeper = () => {
+    const f = path.join(tmp, 'fake-ffmpeg.js');
+    fs.writeFileSync(f, '#!/usr/bin/env node\nsetTimeout(() => {}, 60000);\n', { mode: 0o755 });
+    return f;
+  };
+
+  it('kills a hung ffmpeg after the timeout, rejects in Thai and cleans the temp dir', async () => {
+    const before = fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('bg-norm-'));
+    const started = Date.now();
+    const err = await normalizeBackgroundImage(makeImage(1080, 1920, 'png'), 'png', sleeper(), { timeoutMs: 300 }).catch((e) => e);
+    expect(err).toBeInstanceOf(UploadError);
+    expect(err.message).toBe('ประมวลผลรูปนานเกินไป ลองใช้รูปที่เล็กลง');
+    expect(Date.now() - started).toBeLessThan(5000);
+    expect(fs.readdirSync(os.tmpdir()).filter((f) => f.startsWith('bg-norm-'))).toEqual(before);
+  });
+
+  it('rejects a 12000x12000 image before converting it', async () => {
+    const err = await normalizeBackgroundImage(makeImage(12000, 12000, 'png'), 'png', FFMPEG).catch((e) => e);
+    expect(err).toBeInstanceOf(UploadError);
+    expect(err.message).toBe('ภาพใหญ่เกินไป ขนาดด้านละไม่เกิน 10000 px');
+  });
+
+  it('rejects 9000x6000 (> 50M pixels) as too large', async () => {
+    const err = await normalizeBackgroundImage(makeImage(9000, 6000, 'png'), 'png', FFMPEG).catch((e) => e);
+    expect(err.message).toBe('ภาพใหญ่เกินไป ขนาดด้านละไม่เกิน 10000 px');
+  });
+
+  it('applies EXIF orientation before measuring: stored portrait with orientation 6 is landscape', async () => {
+    const jpg = makeImage(1200, 1920, 'jpg');
+    const tiff = Buffer.from([0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0]);
+    const body = Buffer.concat([Buffer.from('Exif\0\0'), tiff]);
+    const seg = Buffer.concat([Buffer.from([0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 0xff]), body]);
+    const rotated = Buffer.concat([jpg.subarray(0, 2), seg, jpg.subarray(2)]);
+    const r = await normalizeBackgroundImage(rotated, 'jpg', FFMPEG);
+    expect(size(r.png)).toEqual({ width: 1300, height: 1920 });
+    expect(r.warning).toBe('ภาพไม่ใช่แนวตั้ง ระบบตัดขอบซ้ายขวาออก');
+  });
+
+  it('a short side measured after rotation is what counts (stored 1920x1000 + orientation 6 is 1000 wide -> too small)', async () => {
+    const jpg = makeImage(1920, 1000, 'jpg');
+    const tiff = Buffer.from([0x49, 0x49, 0x2a, 0, 8, 0, 0, 0, 1, 0, 0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0]);
+    const body = Buffer.concat([Buffer.from('Exif\0\0'), tiff]);
+    const seg = Buffer.concat([Buffer.from([0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 0xff]), body]);
+    await expect(normalizeBackgroundImage(Buffer.concat([jpg.subarray(0, 2), seg, jpg.subarray(2)]), 'jpg', FFMPEG)).rejects.toThrow('ภาพเล็กเกินไป');
+  });
+
+  it('corrupt image with valid magic bytes is rejected as unreadable (via the API)', async () => {
+    const corrupt = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('garbage-not-a-real-png')]);
+    const res = await app.inject({ method: 'POST', url: '/api/backgrounds/upload', ...multipart({ name: 'x' }, { file: { filename: 'c.png', data: corrupt } }) });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe('อ่านไฟล์รูปไม่ได้ ไฟล์อาจเสียหาย');
+  });
+});
+
+describe('fillBackgroundImage rules', () => {
+  const fill = (id: string, data: Buffer) =>
+    app.inject({ method: 'POST', url: `/api/backgrounds/${id}/image`, ...multipart({}, { file: { filename: 'a.png', data } }) });
+
+  it('rejects svg backgrounds in Thai', async () => {
+    const svg = repos.backgrounds.create({ kind: 'svg', name: 's', description: '', prompt: '', tags: [], layers: { far: '<g/>', mid: '<g/>', near: '<g/>' } });
+    const res = await fill(svg.id, makeImage(1080, 1920, 'png'));
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe('ฉากหลังนี้เป็นแบบวาด SVG อัปโหลดรูปแทนไม่ได้');
+    expect(repos.backgrounds.get(svg.id)?.kind).toBe('svg');
+  });
+
+  it('replaces a ready image and deletes the old file inside uploads', async () => {
+    const w = (await app.inject({ method: 'POST', url: '/api/backgrounds/request', payload: { name: 'a', description: 'b' } })).json();
+    const first = (await fill(w.id, makeImage(1080, 1920, 'png'))).json().background;
+    const second = (await fill(w.id, makeImage(1080, 1920, 'png'))).json().background;
+    expect(second.imageFile).not.toBe(first.imageFile);
+    expect(fs.existsSync(path.join(tmp, 'uploads', first.imageFile))).toBe(false);
+    expect(fs.existsSync(path.join(tmp, 'uploads', second.imageFile))).toBe(true);
+  });
+
+  it('never deletes an old imageFile that resolves outside uploads', async () => {
+    const outside = path.join(tmp, 'keep.png');
+    fs.writeFileSync(outside, 'x');
+    const bg = repos.backgrounds.create({ kind: 'image', status: 'ready', name: 'o', description: '', prompt: '', tags: [], imageFile: '../keep.png' });
+    expect((await fill(bg.id, makeImage(1080, 1920, 'png'))).statusCode).toBe(200);
+    expect(fs.existsSync(outside)).toBe(true);
+  });
+
+  it('missing file field is an UploadError (400)', async () => {
+    const w = (await app.inject({ method: 'POST', url: '/api/backgrounds/request', payload: { name: 'a', description: 'b' } })).json();
+    const res = await app.inject({ method: 'POST', url: `/api/backgrounds/${w.id}/image`, ...multipart({ name: 'x' }) });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe('กรุณาเลือกไฟล์รูปฉากหลัง');
   });
 });

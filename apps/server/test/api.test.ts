@@ -450,8 +450,8 @@ describe('backgrounds', () => {
       ...multipart({ name: 'ห้องครัว', tags: 'indoor, kitchen' }, { file: { filename: 'k.png', data: realPng } }),
     });
     expect(ok.statusCode).toBe(200);
-    expect(ok.json()).toMatchObject({ name: 'ห้องครัว', kind: 'image', tags: ['indoor', 'kitchen'] });
-    expect(fs.existsSync(path.join(dirs.uploadsDir, ok.json().imageFile))).toBe(true);
+    expect(ok.json().background).toMatchObject({ name: 'ห้องครัว', kind: 'image', tags: ['indoor', 'kitchen'] });
+    expect(fs.existsSync(path.join(dirs.uploadsDir, ok.json().background.imageFile))).toBe(true);
 
     const bad = await app.inject({
       method: 'POST',

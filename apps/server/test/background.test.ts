@@ -128,7 +128,7 @@ describe('uploadBackground', () => {
 
   it('upload .png stored under uploads with uuid name', async () => {
     const { deps, repos } = mk();
-    const bg = await uploadBackground({ name: 'a', tags: ['x'], file: { filename: 'Pic.PNG', data: realImage('png') } }, deps);
+    const { background: bg } = await uploadBackground({ name: 'a', tags: ['x'], file: { filename: 'Pic.PNG', data: realImage('png') } }, deps);
     expect(bg).toMatchObject({ kind: 'image', name: 'a', tags: ['x'] });
     expect(bg.imageFile).toMatch(/^[0-9a-f-]{36}\.png$/);
     expect(fs.readFileSync(path.join(uploadsDir, bg.imageFile!)).subarray(1, 4).toString()).toBe('PNG');
@@ -138,7 +138,7 @@ describe('uploadBackground', () => {
 
   it('accepts .jpeg and always stores a normalised .png', async () => {
     const { deps } = mk();
-    const bg = await uploadBackground({ name: 'a', tags: [], file: { filename: 'x.JPEG', data: realImage('jpg') } }, deps);
+    const { background: bg } = await uploadBackground({ name: 'a', tags: [], file: { filename: 'x.JPEG', data: realImage('jpg') } }, deps);
     expect(bg.imageFile).toMatch(/\.png$/);
   });
 
@@ -158,7 +158,7 @@ describe('uploadBackground', () => {
 
   it('never uses the client filename on disk', async () => {
     const { deps } = mk();
-    const bg = await uploadBackground({ name: 'a', tags: [], file: { filename: '../../evil.png', data: realImage('png') } }, deps);
+    const { background: bg } = await uploadBackground({ name: 'a', tags: [], file: { filename: '../../evil.png', data: realImage('png') } }, deps);
     expect(bg.imageFile).not.toMatch(/[\\/]|evil/);
     expect(fs.readdirSync(uploadsDir)).toEqual([bg.imageFile]);
   });

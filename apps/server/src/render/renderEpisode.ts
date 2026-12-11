@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { resolveFfmpegPath } from '../media/ffmpegPath';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -133,13 +134,6 @@ const defaultRenderMedia: RenderMediaFn = async (opts) => {
   const { renderMedia } = await import('@remotion/renderer');
   return renderMedia(opts);
 };
-
-/** Absolute path of the bundled ffmpeg-static binary. */
-export async function resolveFfmpegPath(): Promise<string> {
-  const ffmpegPath = (await import('ffmpeg-static')).default as unknown as string | null;
-  if (!ffmpegPath) throw new Error('ไม่พบ ffmpeg สำหรับรวมไฟล์วิดีโอ');
-  return ffmpegPath;
-}
 
 const defaultConcat: ConcatFn = async (inputs, output) => {
   const ffmpegPath = await resolveFfmpegPath();

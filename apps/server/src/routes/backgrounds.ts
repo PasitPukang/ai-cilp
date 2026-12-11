@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { AppContext } from './context';
 import { readMultipart } from './multipart';
 import { NotFoundError } from '../db/repos';
+import { UploadError } from '../services/uploadError';
 import { buildImagePrompt } from '../services/imagePrompt';
 import { cleanText } from '../services/scriptService';
 
@@ -40,7 +41,7 @@ export function backgroundRoutes(app: FastifyInstance, ctx: AppContext) {
     const { fields, files } = await readMultipart(req);
     const name = fields.name?.trim();
     if (!name) throw new Error('กรุณาตั้งชื่อฉากหลัง');
-    if (!files.file) throw new Error('กรุณาเลือกไฟล์รูปฉากหลัง');
+    if (!files.file) throw new UploadError('กรุณาเลือกไฟล์รูปฉากหลัง');
     return ctx.services.uploadBackground(
       { name, tags: splitTags(fields.tags), file: files.file },
       { repos, uploadsDir: ctx.uploadsDir },
@@ -67,7 +68,7 @@ export function backgroundRoutes(app: FastifyInstance, ctx: AppContext) {
 
   app.post<{ Params: { id: string } }>('/backgrounds/:id/image', async (req) => {
     const { files } = await readMultipart(req);
-    if (!files.file) throw new Error('กรุณาเลือกไฟล์รูปฉากหลัง');
+    if (!files.file) throw new UploadError('กรุณาเลือกไฟล์รูปฉากหลัง');
     return ctx.services.fillBackgroundImage(req.params.id, files.file, { repos, uploadsDir: ctx.uploadsDir });
   });
 }

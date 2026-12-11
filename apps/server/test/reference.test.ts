@@ -8,7 +8,7 @@ import { createRepos } from '../src/db/repos';
 import { NotFoundError } from '../src/db/repos';
 import { LlmUnsupportedError } from '../src/llm/types';
 import type { LlmClient, LlmRequest } from '../src/llm/types';
-import { resolveFfmpegPath } from '../src/render/renderEpisode';
+import { resolveFfmpegPath } from '../src/media/ffmpegPath';
 import { UploadError as SharedUploadError } from '../src/services/uploadError';
 import { UploadError as BgUploadError } from '../src/services/backgroundService';
 import { analyzeReference, buildReferencePrompt, extractFrames } from '../src/services/referenceService';

@@ -210,7 +210,7 @@ describe('Backgrounds', () => {
 
   it('uploads name, tags and file as multipart', async () => {
     const calls = mockApi({
-      'POST /api/backgrounds/upload': () => json({ id: 'b2', name: 'ห้องนอน', tags: ['บ้าน'], kind: 'image', imageFile: 'b2.png' }),
+      'POST /api/backgrounds/upload': () => json({ background: { id: 'b2', name: 'ห้องนอน', tags: ['บ้าน'], kind: 'image', imageFile: 'b2.png' } }),
     });
     const user = userEvent.setup();
     renderAt('/backgrounds');

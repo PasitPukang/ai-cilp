@@ -122,8 +122,9 @@ function UploadBackgroundForm({ onClose, onCreated }: FormProps) {
     form.set('file', file);
     setBusy(true);
     try {
-      const b = await api.post<Background>('/api/backgrounds/upload', form);
+      const { background: b, warning } = await api.post<{ background: Background; warning?: string }>('/api/backgrounds/upload', form);
       notify('success', `เพิ่มฉาก ${b.name} แล้ว`);
+      if (warning) notify('error', warning);
       onCreated(b);
     } catch (e) {
       notify('error', errorMessage(e));

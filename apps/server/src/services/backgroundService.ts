@@ -7,7 +7,7 @@ import { NotFoundError, type Repos } from '../db/repos';
 import { generateValidated } from '../llm/generateValidated';
 import type { LlmClient } from '../llm/types';
 import { svgRuleLines } from '../svg/promptRules';
-import { resolveFfmpegPath } from '../render/renderEpisode';
+import { resolveFfmpegPath } from '../media/ffmpegPath';
 import { normalizeBackgroundImage } from './imageNormalize';
 import { UploadError } from './uploadError';
 import { SvgRejectedError, sanitizeSvgFragment } from '../svg/sanitize';
@@ -117,19 +117,35 @@ export async function storeBackgroundImage(
 export async function uploadBackground(
   input: { name: string; tags?: string[]; file: { filename: string; data: Buffer } },
   deps: Pick<BackgroundDeps, 'repos' | 'uploadsDir'>,
-): Promise<Background> {
-  const { imageFile } = await storeBackgroundImage(input.file, deps.uploadsDir);
-  return deps.repos.backgrounds.create({ name: input.name, tags: input.tags ?? [], kind: 'image', imageFile, status: 'ready', description: '', prompt: '' });
+): Promise<{ background: Background; warning?: string }> {
+  const { imageFile, warning } = await storeBackgroundImage(input.file, deps.uploadsDir);
+  const background = deps.repos.backgrounds.create({ name: input.name, tags: input.tags ?? [], kind: 'image', imageFile, status: 'ready', description: '', prompt: '' });
+  return warning ? { background, warning } : { background };
 }
 
-/** Fills a library background with an uploaded image and marks it ready. The previous imageFile is left on disk. */
+/**
+ * Fills a library background with an uploaded image and marks it ready. Replacing an already-ready image is allowed;
+ * the previous imageFile is deleted afterwards when it lives inside uploadsDir.
+ */
 export async function fillBackgroundImage(
   id: string,
   file: { filename: string; data: Buffer },
   deps: Pick<BackgroundDeps, 'repos' | 'uploadsDir'>,
 ): Promise<{ background: Background; warning?: string }> {
-  if (!deps.repos.backgrounds.get(id)) throw new NotFoundError('ไม่พบฉากหลังนี้');
+  const existing = deps.repos.backgrounds.get(id);
+  if (!existing) throw new NotFoundError('ไม่พบฉากหลังนี้');
+  if (existing.kind === 'svg') throw new UploadError('ฉากหลังนี้เป็นแบบวาด SVG อัปโหลดรูปแทนไม่ได้');
   const { imageFile, warning } = await storeBackgroundImage(file, deps.uploadsDir);
+  if (!deps.repos.backgrounds.get(id)) {
+    fs.rmSync(path.join(deps.uploadsDir, imageFile), { force: true });
+    throw new NotFoundError('ไม่พบฉากหลังนี้');
+  }
   const background = deps.repos.backgrounds.update(id, { kind: 'image', imageFile, status: 'ready' });
+  const old = existing.imageFile;
+  if (old) {
+    const root = path.resolve(deps.uploadsDir);
+    const oldPath = path.resolve(root, old);
+    if (oldPath.startsWith(root + path.sep) && old !== imageFile) fs.rmSync(oldPath, { force: true });
+  }
   return warning ? { background, warning } : { background };
 }
