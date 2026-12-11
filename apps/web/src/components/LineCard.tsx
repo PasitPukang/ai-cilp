@@ -1,0 +1,141 @@
+import { useState } from 'react';
+import { ACTIONS, EFFECTS, EXPRESSIONS, isAudioFresh, type Action, type Character, type Expression, type Line, type Shot } from '@clip/core';
+import { ACTION_LABEL, EFFECT_LABEL, EXPRESSION_LABEL } from '../labels';
+import { Button } from './Button';
+
+export type AudioBusy = 'generating' | 'playing' | null;
+
+type Props = {
+  line: Line;
+  shot: Shot;
+  characters: Record<string, Character>;
+  index: number;
+  count: number;
+  readOnly: boolean;
+  audioBusy: AudioBusy;
+  audioMissing: boolean;
+  onChange: (line: Line) => void;
+  onMove: (delta: -1 | 1) => void;
+  onDelete: () => void;
+  onPlay: () => void;
+  onRegenerate: () => void;
+};
+
+const nameOf = (characters: Record<string, Character>, id: string) => characters[id]?.name ?? id;
+
+export function LineCard(p: Props) {
+  const { line, shot, characters, readOnly } = p;
+  const [showReading, setShowReading] = useState(Boolean(line.reading));
+  const speaker = characters[line.speakerId];
+  const noAudio = !line.audio;
+  const stale = !noAudio && (p.audioMissing || !speaker || !isAudioFresh(line, speaker.voice));
+
+  const setState = (characterId: string, patch: { expression?: Expression; action?: Action }) =>
+    p.onChange({ ...line, states: line.states.map((s) => (s.characterId === characterId ? { ...s, ...patch } : s)) });
+  const toggleEffect = (effect: Line['effects'][number]) =>
+    p.onChange({
+      ...line,
+      effects: line.effects.includes(effect) ? line.effects.filter((e) => e !== effect) : [...line.effects, effect],
+    });
+
+  return (
+    <div className="line-card">
+      <div className="line-top">
+        <select
+          className="speaker-select"
+          aria-label="ผู้พูด"
+          value={line.speakerId}
+          disabled={readOnly}
+          onChange={(e) => p.onChange({ ...line, speakerId: e.target.value })}
+        >
+          {shot.characters.map((c) => (
+            <option key={c.characterId} value={c.characterId}>
+              {nameOf(characters, c.characterId)}
+            </option>
+          ))}
+        </select>
+        {noAudio && <span className="badge badge-draft">ยังไม่มีเสียง</span>}
+        {stale && <span className="badge badge-stale">เสียงเก่า</span>}
+        <span className="spacer" />
+        <Button variant="ghost" className="btn-sm" loading={p.audioBusy === 'generating'} disabled={!line.text.trim()} onClick={p.onPlay}>
+          {p.audioBusy === 'playing' ? '■ หยุด' : '▶ ฟัง'}
+        </Button>
+        <Button variant="ghost" className="btn-sm" disabled={readOnly || !line.text.trim() || p.audioBusy === 'generating'} onClick={p.onRegenerate}>
+          🔄 สร้างเสียงใหม่
+        </Button>
+        <span className="icon-buttons">
+          <button className="icon-btn" aria-label="เลื่อนบทพูดขึ้น" disabled={readOnly || p.index === 0} onClick={() => p.onMove(-1)}>↑</button>
+          <button className="icon-btn" aria-label="เลื่อนบทพูดลง" disabled={readOnly || p.index === p.count - 1} onClick={() => p.onMove(1)}>↓</button>
+          <button className="icon-btn" aria-label="ลบบทพูด" disabled={readOnly || p.count === 1} onClick={p.onDelete}>✕</button>
+        </span>
+      </div>
+
+      <textarea
+        aria-label="บทพูด"
+        rows={2}
+        value={line.text}
+        readOnly={readOnly}
+        placeholder="พิมพ์บทพูด…"
+        onChange={(e) => p.onChange({ ...line, text: e.target.value })}
+      />
+
+      <button className="link-btn" aria-expanded={showReading} onClick={() => setShowReading((v) => !v)}>
+        {showReading ? '▾' : '▸'} คำอ่าน
+      </button>
+      {showReading && (
+        <input
+          aria-label="คำอ่าน"
+          value={line.reading ?? ''}
+          readOnly={readOnly}
+          placeholder="สะกดตามเสียงอ่าน ถ้าเครื่องอ่านผิด (เว้นว่างได้)"
+          onChange={(e) => p.onChange({ ...line, reading: e.target.value || undefined })}
+        />
+      )}
+
+      <div className="states">
+        {line.states.map((s) => {
+          const name = nameOf(characters, s.characterId);
+          return (
+            <div className="state-row" key={s.characterId}>
+              <span className="state-name">{name}</span>
+              <select
+                aria-label={`สีหน้า ${name}`}
+                value={s.expression}
+                disabled={readOnly}
+                onChange={(e) => setState(s.characterId, { expression: e.target.value as Expression })}
+              >
+                {EXPRESSIONS.map((x) => (
+                  <option key={x} value={x}>{EXPRESSION_LABEL[x]}</option>
+                ))}
+              </select>
+              <select
+                aria-label={`ท่าทาง ${name}`}
+                value={s.action}
+                disabled={readOnly}
+                onChange={(e) => setState(s.characterId, { action: e.target.value as Action })}
+              >
+                {ACTIONS.map((x) => (
+                  <option key={x} value={x}>{ACTION_LABEL[x]}</option>
+                ))}
+              </select>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="chips" role="group" aria-label="เอฟเฟกต์">
+        {EFFECTS.map((effect) => (
+          <button
+            key={effect}
+            className="chip"
+            aria-pressed={line.effects.includes(effect)}
+            disabled={readOnly}
+            onClick={() => toggleEffect(effect)}
+          >
+            {EFFECT_LABEL[effect]}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,20 @@
+{
+  "name": "ai-clip-system",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "dev": "npm run dev --workspaces --if-present",
+    "build": "npm run build -w @clip/web",
+    "start": "npm run start -w @clip/server"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "latest"
+  }
+}
