@@ -24,6 +24,7 @@ type Props = {
   onRegenerate: () => void;
 };
 
+const isNarrationLine = (l: Line) => l.kind === 'narration' || l.speakerId === NARRATOR_ID;
 const nameOf = (characters: Record<string, Character>, id: string) => characters[id]?.name ?? id;
 
 export function LineCard(p: Props) {
@@ -31,7 +32,8 @@ export function LineCard(p: Props) {
   const [showReading, setShowReading] = useState(Boolean(line.reading));
   const voice = voiceForLine(line, characters, p.narrator);
   const noAudio = !line.audio;
-  const stale = !noAudio && (p.audioMissing || !voice || !isAudioFresh(line, voice, voice.provider === 'gemini' ? p.ttsModel : undefined));
+  const noNarrator = isNarrationLine(line) && !voice;
+  const stale = !noAudio && !noNarrator && (p.audioMissing || !voice || !isAudioFresh(line, voice, voice.provider === 'gemini' ? p.ttsModel : undefined));
   const isNarration = line.kind === 'narration';
   const firstCharacter = shot.characters[0]?.characterId;
 
@@ -59,6 +61,7 @@ export function LineCard(p: Props) {
             className="chip"
             aria-pressed={!isNarration}
             disabled={readOnly || (isNarration && !firstCharacter)}
+            title={isNarration && !firstCharacter ? 'ช็อตนี้ยังไม่มีตัวละคร เพิ่มตัวละครก่อน' : undefined}
             onClick={() => isNarration && firstCharacter && p.onChange({ ...line, kind: 'dialogue', speakerId: firstCharacter })}
           >
             บทพูด
@@ -79,11 +82,12 @@ export function LineCard(p: Props) {
             ))}
           </select>
         )}
+        {noNarrator && <span className="hint">ยังไม่ได้ตั้งผู้บรรยายในหน้า ซีรีส์</span>}
         {noAudio && <span className="badge badge-draft">ยังไม่มีเสียง</span>}
         {stale && <span className="badge badge-stale">เสียงเก่า</span>}
         {line.audio?.fallback && <span className="badge badge-stale">เสียงสำรอง</span>}
         <span className="spacer" />
-        <Button variant="ghost" className="btn-sm" loading={p.audioBusy === 'generating'} disabled={!line.text.trim()} onClick={p.onPlay}>
+        <Button variant="ghost" className="btn-sm" loading={p.audioBusy === 'generating'} disabled={!line.text.trim() || noNarrator} onClick={p.onPlay}>
           {p.audioBusy === 'playing' ? '■ หยุด' : '▶ ฟัง'}
         </Button>
         <Button variant="ghost" className="btn-sm" disabled={readOnly || !line.text.trim() || p.audioBusy === 'generating'} onClick={p.onRegenerate}>

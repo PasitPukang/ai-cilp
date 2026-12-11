@@ -39,6 +39,13 @@ export function VoiceEditor({ voice, onChange }: { voice: CharacterVoice; onChan
     };
   }, [isGemini, geminiVoices]);
 
+  // Once the list is known, a current voice that is not in it snaps to the first listed voice.
+  useEffect(() => {
+    if (voice.provider === 'gemini' && geminiVoices && geminiVoices.length > 0 && !geminiVoices.includes(voice.voiceName)) {
+      onChange({ ...voice, voiceName: geminiVoices[0] });
+    }
+  }, [voice, geminiVoices, onChange]);
+
   function choose(provider: CharacterVoice['provider']) {
     if (provider === voice.provider) return;
     if (voice.provider === 'azure') setLastAzure(voice);
@@ -48,8 +55,6 @@ export function VoiceEditor({ voice, onChange }: { voice: CharacterVoice; onChan
   }
 
   const options = voice.provider === 'gemini' ? (geminiVoices ?? []) : [];
-  const gemini = voice.provider === 'gemini' ? voice : null;
-  const missingCurrent = gemini && geminiVoices && !geminiVoices.includes(gemini.voiceName);
 
   return (
     <>
@@ -84,7 +89,7 @@ export function VoiceEditor({ voice, onChange }: { voice: CharacterVoice; onChan
           <div className="field">
             <label htmlFor={ids.select}>เสียง</label>
             <select id={ids.select} value={voice.voiceName} onChange={(e) => onChange({ ...voice, voiceName: e.target.value })}>
-              {(missingCurrent || !geminiVoices) && <option value={voice.voiceName}>{voice.voiceName}</option>}
+              {!geminiVoices && <option value={voice.voiceName}>{voice.voiceName}</option>}
               {options.map((v) => (
                 <option key={v} value={v}>
                   {v}

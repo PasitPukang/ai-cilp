@@ -162,7 +162,13 @@ export function Series() {
     });
 
   const toggleCharacter = (id: string) =>
-    update({ characterIds: draft!.characterIds.includes(id) ? draft!.characterIds.filter((c) => c !== id) : [...draft!.characterIds, id] });
+    draft!.characterIds.includes(id)
+      ? update({
+          characterIds: draft!.characterIds.filter((c) => c !== id),
+          // The narrator must be a series character: removing it clears the narrator.
+          ...(draft!.narrator?.characterId === id ? { narrator: {} } : {}),
+        })
+      : update({ characterIds: [...draft!.characterIds, id] });
 
   return (
     <div className="page">

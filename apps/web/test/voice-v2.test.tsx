@@ -133,6 +133,46 @@ describe('series', () => {
   });
 });
 
+describe('fix round 1', () => {
+  const series: SeriesData = {
+    id: 's1', name: 'ซีรีส์', bible: '', styleGuide: '', characterIds: ['c-new'], captionTemplate: '',
+    subtitleStyle: { fontSize: 84, topPx: 260, position: 'top' }, narrator: { characterId: 'c-new' }, allowNewBackgrounds: false,
+  };
+
+  it('unticking the narrator character clears the narrator', async () => {
+    const calls = mockApi({ 'GET /api/series': () => json([series]), 'PUT /api/series/s1': () => json(series) });
+    const user = userEvent.setup();
+    wrap('/series', <Series />);
+    expect(await screen.findByLabelText('ผู้บรรยาย')).toHaveValue('c-new');
+    await user.click(screen.getByRole('checkbox', { name: 'น้องใหม่' }));
+    expect(screen.getByLabelText('ผู้บรรยาย')).toHaveValue('');
+    await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    const sent = body(calls.find((c) => c.method === 'PUT'));
+    expect(sent.narrator).toEqual({});
+    expect(sent.characterIds).toEqual([]);
+  });
+
+  it('a gemini voice not in the loaded list snaps to the first listed voice', async () => {
+    mockApi({ 'GET /api/series': () => json([{ ...series, narrator: { voice: { provider: 'gemini', voiceName: 'Ghost', stylePrompt: '' } } }]) });
+    wrap('/series', <Series />);
+    await waitFor(() => expect(screen.getByLabelText('เสียง')).toHaveValue('Kore'));
+    expect(screen.queryByRole('option', { name: 'Ghost' })).not.toBeInTheDocument();
+  });
+
+  it('narration without a narrator shows a hint and disables listen; บทพูด explains why it is disabled', () => {
+    renderLine(narration, { shot: shot([], [narration]) });
+    expect(screen.getByText('ยังไม่ได้ตั้งผู้บรรยายในหน้า ซีรีส์')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '▶ ฟัง' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'บทพูด' })).toHaveAttribute('title', 'ช็อตนี้ยังไม่มีตัวละคร เพิ่มตัวละครก่อน');
+  });
+
+  it('stale badge is not shown for narration lacking a narrator', () => {
+    renderLine({ ...narration, audio: { file: 'a.wav', durationMs: 1, mouth: [], hash: 'x', provider: 'azure', fallback: false } });
+    expect(screen.queryByText('เสียงเก่า')).not.toBeInTheDocument();
+  });
+});
+
 describe('settings', () => {
   it('settings saves ttsModel and voiceFallback', async () => {
     const puts: unknown[] = [];

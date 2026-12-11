@@ -650,9 +650,26 @@ describe('series subtitle position merge', () => {
     const res = await app.inject({ method: 'PUT', url, payload: { name: 'ชื่อใหม่', subtitleStyle: { fontSize: 80, topPx: 200 } } });
     expect(res.statusCode).toBe(200);
     expect(repos.series.get(series().id)?.subtitleStyle).toEqual({ fontSize: 80, topPx: 200, position: 'bottom' });
-    const narr = await app.inject({ method: 'PUT', url, payload: { narrator: { characterId: 'x' }, allowNewBackgrounds: true } });
+    const narr = await app.inject({ method: 'PUT', url, payload: { narrator: { characterId: series().characterIds[0] }, allowNewBackgrounds: true } });
     expect(narr.statusCode).toBe(200);
-    expect(repos.series.get(series().id)).toMatchObject({ narrator: { characterId: 'x' }, allowNewBackgrounds: true });
+    expect(repos.series.get(series().id)).toMatchObject({ narrator: { characterId: series().characterIds[0] }, allowNewBackgrounds: true });
     expect(repos.series.get(series().id)?.subtitleStyle.position).toBe('bottom');
+  });
+});
+
+describe('series narrator must be a series character', () => {
+  it('rejects a narrator outside the cast, and removing the narrator from characterIds', async () => {
+    await start();
+    const url = `/api/series/${series().id}`;
+    const [first] = series().characterIds;
+    const bad = await app.inject({ method: 'PUT', url, payload: { narrator: { characterId: 'ph-zzz' } } });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json().message ?? bad.body).toContain('ผู้บรรยายต้องเป็นตัวละครในซีรีส์นี้');
+    await app.inject({ method: 'PUT', url, payload: { narrator: { characterId: first } } });
+    const drop = await app.inject({ method: 'PUT', url, payload: { characterIds: series().characterIds.filter((c) => c !== first) } });
+    expect(drop.statusCode).toBe(400);
+    expect(repos.series.get(series().id)?.narrator).toEqual({ characterId: first });
+    const ok = await app.inject({ method: 'PUT', url, payload: { narrator: {}, characterIds: series().characterIds.filter((c) => c !== first) } });
+    expect(ok.statusCode).toBe(200);
   });
 });

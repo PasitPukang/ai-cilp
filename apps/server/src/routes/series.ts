@@ -28,11 +28,16 @@ export function seriesRoutes(app: FastifyInstance, ctx: AppContext) {
     if (missing.length) throw new Error(`ไม่พบตัวละคร: ${missing.join(', ')}`);
   };
 
+  const checkNarrator = (narratorId: string | undefined, characterIds: string[]) => {
+    if (narratorId && !characterIds.includes(narratorId)) throw new Error('ผู้บรรยายต้องเป็นตัวละครในซีรีส์นี้');
+  };
+
   app.get('/series', async () => repos.series.list());
 
   app.post('/series', async (req) => {
     const input = SeriesCreateSchema.parse(req.body ?? {});
     checkCharacters(input.characterIds);
+    checkNarrator(input.narrator.characterId, input.characterIds);
     return repos.series.create(input);
   });
 
@@ -41,6 +46,7 @@ export function seriesRoutes(app: FastifyInstance, ctx: AppContext) {
     checkCharacters(patch.characterIds);
     const stored = repos.series.get(req.params.id);
     if (!stored) throw new NotFoundError('ไม่พบซีรีส์');
+    checkNarrator((patch.narrator ?? stored.narrator).characterId, patch.characterIds ?? stored.characterIds);
     // A partial subtitle style never resets the fields it leaves out (e.g. position).
     const { subtitleStyle: partialStyle, ...rest } = patch;
     return repos.series.update(req.params.id, partialStyle ? { ...rest, subtitleStyle: { ...stored.subtitleStyle, ...partialStyle } } : rest);
