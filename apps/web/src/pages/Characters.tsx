@@ -62,6 +62,15 @@ function VoiceSection({ character, name, onSaved }: { character: Character; name
     }
   }
 
+  if (voice.provider !== 'azure') {
+    return (
+      <section className="detail-section" aria-label="เสียงตัวละคร">
+        <h3>เสียงพากย์</h3>
+        <p>ยังไม่รองรับการแก้ไขเสียง Gemini ในหน้านี้</p>
+      </section>
+    );
+  }
+
   return (
     <section className="detail-section" aria-label="เสียงตัวละคร">
       <h3>เสียงพากย์</h3>

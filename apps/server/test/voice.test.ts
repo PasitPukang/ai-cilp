@@ -13,6 +13,8 @@ const voice: CharacterVoice = { provider: 'azure', voiceName: 'th-TH-PremwadeeNe
 const line = (over: Partial<Line> = {}): Line => ({
   id: 'l1',
   speakerId: 'c1',
+  kind: 'dialogue',
+  emotion: '',
   text: 'สวัสดี',
   states: [],
   effects: [],

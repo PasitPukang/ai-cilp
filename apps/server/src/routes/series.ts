@@ -9,9 +9,10 @@ import { readMultipart } from './multipart';
 const WriteSubtitleStyle = z.object({
   fontSize: z.number().min(SUBTITLE_FONT_SIZE.min).max(SUBTITLE_FONT_SIZE.max),
   topPx: z.number(),
+  position: z.enum(['top', 'bottom']).default('top'),
 });
 const SeriesCreateSchema = SeriesSchema.omit({ id: true }).extend({
-  subtitleStyle: WriteSubtitleStyle.default({ fontSize: 84, topPx: 260 }),
+  subtitleStyle: WriteSubtitleStyle.default({ fontSize: 84, topPx: 260, position: 'top' }),
   styleGuide: SeriesSchema.shape.styleGuide.default(''),
   captionTemplate: SeriesSchema.shape.captionTemplate.default(''),
 });

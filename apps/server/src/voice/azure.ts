@@ -18,6 +18,7 @@ const escapeXml = (s: string) =>
 const signedPct = (n: number) => `${n < 0 ? '-' : '+'}${Math.abs(n)}%`;
 
 export function buildSsml(text: string, voice: CharacterVoice): string {
+  if (voice.provider !== 'azure') throw new VoiceError('ยังไม่รองรับเสียง Gemini');
   return (
     `<speak version="1.0" xml:lang="th-TH"><voice name="${escapeXml(voice.voiceName)}">` +
     `<prosody pitch="${signedPct(voice.pitchPct)}" rate="${signedPct(voice.ratePct)}">${escapeXml(text)}</prosody>` +

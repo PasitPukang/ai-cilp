@@ -1,5 +1,6 @@
 import {
   DEFAULT_PIVOTS,
+  type AzureThaiVoice,
   type Background,
   type Bone,
   type Character,
@@ -105,7 +106,7 @@ function makeRig(p: Palette): CharacterRig {
   };
 }
 
-const voice = (voiceName: CharacterVoice['voiceName']): CharacterVoice => ({
+const voice = (voiceName: AzureThaiVoice): CharacterVoice => ({
   provider: 'azure',
   voiceName,
   pitchPct: 0,
@@ -140,6 +141,9 @@ export const PLACEHOLDER_BACKGROUND: Background = {
   id: 'ph-bg',
   name: 'ห้องทดลอง',
   tags: ['placeholder', 'lab', 'indoor'],
+  status: 'ready',
+  description: '',
+  prompt: '',
   kind: 'svg',
   layers: {
     far:

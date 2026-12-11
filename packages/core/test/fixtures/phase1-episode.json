@@ -1,0 +1,44 @@
+{
+  "id": "e1",
+  "seriesId": "s1",
+  "number": 1,
+  "idea": "ไอเดียทดสอบ",
+  "status": "draft",
+  "script": {
+    "title": "เรื่อง",
+    "summary": "สรุป",
+    "caption": "แคปชัน",
+    "hashtags": ["#a"],
+    "shots": [
+      {
+        "id": "s1",
+        "backgroundId": "b1",
+        "camera": "static",
+        "characters": [
+          { "characterId": "c1", "slot": "left", "facing": "right" },
+          { "characterId": "c2", "slot": "right", "facing": "left" }
+        ],
+        "lines": [
+          {
+            "id": "l1",
+            "speakerId": "c1",
+            "text": "สวัสดี",
+            "states": [{ "characterId": "c1", "expression": "happy", "action": "wave" }],
+            "effects": []
+          },
+          {
+            "id": "l2",
+            "speakerId": "c2",
+            "text": "ว่าไง",
+            "reading": "ว่า-ไง",
+            "states": [{ "characterId": "c2", "expression": "normal", "action": "idle" }],
+            "effects": ["sweat"],
+            "audio": { "file": "l2.wav", "durationMs": 1200, "mouth": [0, 1, 2], "hash": "0123456789abcdef" }
+          }
+        ]
+      }
+    ]
+  },
+  "createdAt": "2026-12-01T00:00:00.000Z",
+  "updatedAt": "2026-12-01T00:00:00.000Z"
+}

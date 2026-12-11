@@ -56,7 +56,11 @@ function localDate(d: Date): string {
 }
 
 /** Table of `{ id, data JSON }` rows validated by a zod schema on read. */
-function jsonRepo<T extends { id: string }>(db: Db, table: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>) {
+function jsonRepo<T extends { id: string }, In extends { id: string } = T>(
+  db: Db,
+  table: string,
+  schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+) {
   const parse = (row: { data: string }): T => schema.parse(JSON.parse(row.data));
   const save = (item: T) =>
     db.prepare(`INSERT OR REPLACE INTO ${table} (id, data) VALUES (?, ?)`).run(item.id, JSON.stringify(item));
@@ -68,12 +72,13 @@ function jsonRepo<T extends { id: string }>(db: Db, table: string, schema: z.Zod
     list: (): T[] =>
       (db.prepare(`SELECT data FROM ${table} ORDER BY rowid`).all() as { data: string }[]).map(parse),
     get,
-    insert(item: T): T {
+    /** Accepts the schema's input shape: defaults for newer fields are filled in on parse. */
+    insert(item: In): T {
       const valid = schema.parse(item);
       save(valid);
       return valid;
     },
-    patch(id: string, patch: Partial<T>): T {
+    patch(id: string, patch: Partial<In>): T {
       const stored = get(id);
       if (!stored) throw new NotFoundError();
       const next = schema.parse({ ...stored, ...patch, id });
@@ -125,12 +130,12 @@ export function createRepos(db: Db, opts: ReposOptions = {}) {
   };
 
   // ---- series / characters / backgrounds ----
-  const seriesRepo = jsonRepo<Series>(db, 'series', SeriesSchema);
+  const seriesRepo = jsonRepo<Series, z.input<typeof SeriesSchema>>(db, 'series', SeriesSchema);
   const series = {
     list: seriesRepo.list,
     get: seriesRepo.get,
-    create: (input: Omit<Series, 'id'>) => seriesRepo.insert({ ...input, id: newId() }),
-    update: (id: string, patch: Partial<Omit<Series, 'id'>>) => seriesRepo.patch(id, patch),
+    create: (input: Omit<z.input<typeof SeriesSchema>, 'id'>) => seriesRepo.insert({ ...input, id: newId() }),
+    update: (id: string, patch: Partial<Omit<z.input<typeof SeriesSchema>, 'id'>>) => seriesRepo.patch(id, patch),
   };
 
   const characterRepo = jsonRepo<Character>(db, 'characters', CharacterSchema);
@@ -148,13 +153,13 @@ export function createRepos(db: Db, opts: ReposOptions = {}) {
     },
   };
 
-  const backgroundRepo = jsonRepo<Background>(db, 'backgrounds', BackgroundSchema);
+  const backgroundRepo = jsonRepo<Background, z.input<typeof BackgroundSchema>>(db, 'backgrounds', BackgroundSchema);
   const backgrounds = {
     list: backgroundRepo.list,
     get: backgroundRepo.get,
     /** `id` is only passed for the seeded placeholder (ph-bg); normally a uuid is generated. */
-    create: (input: Omit<Background, 'id'>, id: string = newId()) => backgroundRepo.insert({ ...input, id }),
-    update: (id: string, patch: Partial<Omit<Background, 'id'>>) => backgroundRepo.patch(id, patch),
+    create: (input: Omit<z.input<typeof BackgroundSchema>, 'id'>, id: string = newId()) => backgroundRepo.insert({ ...input, id }),
+    update: (id: string, patch: Partial<Omit<z.input<typeof BackgroundSchema>, 'id'>>) => backgroundRepo.patch(id, patch),
   };
 
   // ---- episodes ----

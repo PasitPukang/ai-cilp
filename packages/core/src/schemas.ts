@@ -5,6 +5,8 @@ import {
   CAMERAS,
   EFFECTS,
   EXPRESSIONS,
+  LINE_KINDS,
+  NARRATOR_ID,
   SLOTS,
   type Expression,
 } from './registries';
@@ -23,11 +25,15 @@ export const LineAudioSchema = z.object({
   durationMs: z.number(),
   mouth: z.array(z.number()),
   hash: z.string(),
+  provider: z.enum(['azure', 'gemini']).default('azure'),
+  fallback: z.boolean().default(false),
 });
 
 export const LineSchema = z.object({
   id: z.string(),
   speakerId: z.string(),
+  kind: z.enum(LINE_KINDS).default('dialogue'),
+  emotion: z.string().max(60).default(''),
   text: z.string(),
   reading: z.string().optional(),
   states: z.array(
@@ -54,7 +60,7 @@ export const ShotSchema = z.object({
         facing: z.enum(['left', 'right']),
       }),
     )
-    .min(1)
+    .min(0)
     .max(3),
   lines: z.array(LineSchema).min(1),
 });
@@ -69,12 +75,17 @@ export const ScriptSchema = z.object({
 });
 export type Script = z.infer<typeof ScriptSchema>;
 
-export function makeScriptSchema(ctx: { characterIds: string[]; backgroundIds: string[] }) {
+export function makeScriptSchema(ctx: {
+  characterIds: string[];
+  backgroundIds: string[];
+  allowNewBackgrounds?: boolean;
+}) {
   const characterIds = new Set(ctx.characterIds);
   const backgroundIds = new Set(ctx.backgroundIds);
   return ScriptSchema.superRefine((script, issue) => {
     script.shots.forEach((shot, si) => {
-      if (!backgroundIds.has(shot.backgroundId)) {
+      const isNewBackground = ctx.allowNewBackgrounds === true && /^new:.+/.test(shot.backgroundId);
+      if (!backgroundIds.has(shot.backgroundId) && !isNewBackground) {
         issue.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['shots', si, 'backgroundId'],
@@ -92,16 +103,31 @@ export function makeScriptSchema(ctx: { characterIds: string[]; backgroundIds: s
         }
       });
       shot.lines.forEach((l, li) => {
-        if (!characterIds.has(l.speakerId)) {
+        const speakerPath = ['shots', si, 'lines', li, 'speakerId'];
+        if (l.kind === 'narration') {
+          if (l.speakerId !== NARRATOR_ID) {
+            issue.addIssue({
+              code: z.ZodIssueCode.custom,
+              path: speakerPath,
+              message: `narration line must have speakerId "${NARRATOR_ID}", got "${l.speakerId}"`,
+            });
+          }
+        } else if (shot.characters.length === 0) {
           issue.addIssue({
             code: z.ZodIssueCode.custom,
-            path: ['shots', si, 'lines', li, 'speakerId'],
+            path: speakerPath,
+            message: 'a shot with 0 characters may only contain narration lines',
+          });
+        } else if (!characterIds.has(l.speakerId)) {
+          issue.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: speakerPath,
             message: `unknown speakerId "${l.speakerId}"`,
           });
         } else if (!inShot.has(l.speakerId)) {
           issue.addIssue({
             code: z.ZodIssueCode.custom,
-            path: ['shots', si, 'lines', li, 'speakerId'],
+            path: speakerPath,
             message: `speaker "${l.speakerId}" is not in this shot's characters`,
           });
         }
@@ -152,12 +178,19 @@ export const CharacterRigSchema = z.object({
 });
 export type CharacterRig = z.infer<typeof CharacterRigSchema>;
 
-export const CharacterVoiceSchema = z.object({
-  provider: z.literal('azure'),
-  voiceName: z.enum(AZURE_THAI_VOICES),
-  pitchPct: z.number().min(-50).max(50),
-  ratePct: z.number().min(-50).max(50),
-});
+export const CharacterVoiceSchema = z.discriminatedUnion('provider', [
+  z.object({
+    provider: z.literal('azure'),
+    voiceName: z.enum(AZURE_THAI_VOICES),
+    pitchPct: z.number().min(-50).max(50),
+    ratePct: z.number().min(-50).max(50),
+  }),
+  z.object({
+    provider: z.literal('gemini'),
+    voiceName: z.string().min(1),
+    stylePrompt: z.string().max(200).default(''),
+  }),
+]);
 export type CharacterVoice = z.infer<typeof CharacterVoiceSchema>;
 
 export const CharacterSchema = z.object({
@@ -173,15 +206,24 @@ export type Character = z.infer<typeof CharacterSchema>;
 
 // ---- Background ----
 
-export const BackgroundSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  tags: z.array(z.string()),
-  kind: z.enum(['svg', 'image']),
-  /** svg layers use viewBox 0 0 1300 1920 (wider than the frame for panning) */
-  layers: z.object({ far: z.string(), mid: z.string(), near: z.string() }).optional(),
-  imageFile: z.string().optional(),
-});
+export const BackgroundSchema = z
+  .object({
+    id: z.string(),
+    name: z.string(),
+    tags: z.array(z.string()),
+    kind: z.enum(['svg', 'image']),
+    /** svg layers use viewBox 0 0 1300 1920 (wider than the frame for panning) */
+    layers: z.object({ far: z.string(), mid: z.string(), near: z.string() }).optional(),
+    imageFile: z.string().optional(),
+    status: z.enum(['ready', 'waiting']).default('ready'),
+    description: z.string().default(''),
+    prompt: z.string().default(''),
+    key: z.string().optional(),
+  })
+  .refine((b) => !(b.kind === 'image' && b.status === 'ready' && !b.imageFile), {
+    path: ['imageFile'],
+    message: 'ready image background requires imageFile',
+  });
 export type Background = z.infer<typeof BackgroundSchema>;
 
 // ---- Series / Episode ----
@@ -194,8 +236,16 @@ export const SeriesSchema = z.object({
   characterIds: z.array(z.string()),
   captionTemplate: z.string(),
   subtitleStyle: z
-    .object({ fontSize: z.number(), topPx: z.number() })
-    .default({ fontSize: 84, topPx: 260 }),
+    .object({
+      fontSize: z.number(),
+      topPx: z.number(),
+      position: z.enum(['top', 'bottom']).default('top'),
+    })
+    .default({ fontSize: 84, topPx: 260, position: 'top' }),
+  narrator: z
+    .object({ characterId: z.string().optional(), voice: CharacterVoiceSchema.optional() })
+    .default({}),
+  allowNewBackgrounds: z.boolean().default(false),
 });
 export type Series = z.infer<typeof SeriesSchema>;
 
@@ -230,5 +280,8 @@ export const SettingsSchema = z.object({
   azureRegion: z.string().default('southeastasia'),
   renderSafeMode: z.boolean().default(true),
   renderAfterHour: z.number().nullable().default(null),
+  ttsModel: z.string().default('gemini-3.8-flash-tts'),
+  voiceFallback: z.enum(['none', 'azure']).default('azure'),
+  schemaVersion: z.number().default(1),
 });
 export type Settings = z.infer<typeof SettingsSchema>;

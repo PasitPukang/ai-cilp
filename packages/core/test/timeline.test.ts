@@ -3,11 +3,13 @@ import { ScriptSchema, type Line, type Script } from '../src/schemas';
 import { FPS } from '../src/registries';
 import { LINE_GAP_MS, buildTimeline, estimateDurationMs } from '../src/timeline';
 
-const audio = (durationMs: number) => ({ file: `a${durationMs}.wav`, durationMs, mouth: [0.1, 0.5], hash: `h${durationMs}` });
+const audio = (durationMs: number) => ({ file: `a${durationMs}.wav`, durationMs, mouth: [0.1, 0.5], hash: `h${durationMs}`, provider: 'azure' as const, fallback: false });
 
 const line = (id: string, over: Partial<Line> = {}): Line => ({
   id,
   speakerId: 'c1',
+  kind: 'dialogue',
+  emotion: '',
   text: 'สวัสดี',
   states: [{ characterId: 'c1', expression: 'happy', action: 'idle' }],
   effects: [],

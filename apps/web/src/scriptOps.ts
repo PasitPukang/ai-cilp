@@ -29,7 +29,7 @@ export function syncShot(shot: Shot): Shot {
 }
 
 export function newLine(shot: Pick<Shot, 'characters'>): Line {
-  return syncLine({ id: newId(), speakerId: shot.characters[0].characterId, text: '', states: [], effects: [] }, shot);
+  return syncLine({ id: newId(), speakerId: shot.characters[0].characterId, kind: 'dialogue', emotion: '', text: '', states: [], effects: [] }, shot);
 }
 
 /** A new shot continues the previous one's place and cast, with one empty line. */

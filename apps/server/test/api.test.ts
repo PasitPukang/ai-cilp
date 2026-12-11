@@ -60,6 +60,8 @@ const series = () => repos.series.list()[0];
 const line = (id: string, speakerId: string, text: string, audio?: Line['audio']): Line => ({
   id,
   speakerId,
+  kind: 'dialogue',
+  emotion: '',
   text,
   states: [{ characterId: speakerId, expression: 'normal', action: 'idle' }],
   effects: [],
@@ -81,7 +83,7 @@ const script = (over: { backgroundId?: string; text?: string } = {}): Script => 
         { characterId: 'ph-b', slot: 'right', facing: 'left' },
       ],
       lines: [
-        line('l1', 'ph-a', over.text ?? 'สวัสดี', { file: 'a.wav', durationMs: 900, mouth: [0, 1], hash: 'h1' }),
+        line('l1', 'ph-a', over.text ?? 'สวัสดี', { file: 'a.wav', durationMs: 900, mouth: [0, 1], hash: 'h1', provider: 'azure', fallback: false }),
         line('l2', 'ph-b', 'หวัดดี'),
       ],
     },
@@ -256,13 +258,13 @@ describe('episodes', () => {
     await start();
     const edited = script({ text: 'สวัสดีจ้า' });
     delete edited.shots[0].lines[0].audio;
-    edited.shots[0].lines[1].audio = { file: '../../evil.wav', durationMs: 1, mouth: [], hash: 'x' };
+    edited.shots[0].lines[1].audio = { file: '../../evil.wav', durationMs: 1, mouth: [], hash: 'x', provider: 'azure', fallback: false };
     const res = await app.inject({ method: 'PUT', url: `/api/episodes/${e.id}`, payload: { script: edited, idea: 'ใหม่' } });
     expect(res.statusCode).toBe(200);
     const saved = repos.episodes.get(e.id)!;
     expect(saved.status).toBe('edited');
     expect(saved.idea).toBe('ใหม่');
-    expect(saved.script.shots[0].lines[0]).toMatchObject({ text: 'สวัสดีจ้า', audio: { file: 'a.wav', hash: 'h1' } });
+    expect(saved.script.shots[0].lines[0]).toMatchObject({ text: 'สวัสดีจ้า', audio: { file: 'a.wav', hash: 'h1', provider: 'azure', fallback: false } });
     expect(saved.script.shots[0].lines[1].audio).toBeUndefined();
   });
 
@@ -324,7 +326,7 @@ describe('episodes', () => {
 
   it('POST /episodes/:id/lines/:lineId/audio synthesizes with the speaker voice and saves the line', async () => {
     const e = createEpisode();
-    const ensureLineAudio = vi.fn(async (l: Line, _voice: CharacterVoice) => ({ ...l, audio: { file: 'new.wav', durationMs: 1200, mouth: [0.5], hash: 'nh' } }));
+    const ensureLineAudio = vi.fn(async (l: Line, _voice: CharacterVoice) => ({ ...l, audio: { file: 'new.wav', durationMs: 1200, mouth: [0.5], hash: 'nh', provider: 'azure' as const, fallback: false } }));
     await start({ services: { ensureLineAudio } });
     const res = await app.inject({ method: 'POST', url: `/api/episodes/${e.id}/lines/l2/audio` });
     expect(res.statusCode).toBe(200);
@@ -348,7 +350,7 @@ describe('episodes', () => {
         edited.shots[0].lines[1].text = 'ข้อความใหม่';
         repos.episodes.update(e.id, { script: edited });
       }
-      return { ...l, audio: { file: `${l.id}.wav`, durationMs: 1000, mouth: [], hash: `h-${l.id}` } };
+      return { ...l, audio: { file: `${l.id}.wav`, durationMs: 1000, mouth: [], hash: `h-${l.id}`, provider: 'azure' as const, fallback: false } };
     });
     await start({ services: { ensureLineAudio } });
     const res = await app.inject({ method: 'POST', url: `/api/episodes/${e.id}/audio` });
@@ -366,7 +368,7 @@ describe('episodes', () => {
     const e = createEpisode('edited');
     const ensureLineAudio = vi.fn(async (l: Line, _voice: CharacterVoice) => {
       repos.episodes.update(e.id, { status: 'rendering' });
-      return { ...l, audio: { file: 'x.wav', durationMs: 1, mouth: [], hash: 'x' } };
+      return { ...l, audio: { file: 'x.wav', durationMs: 1, mouth: [], hash: 'x', provider: 'azure' as const, fallback: false } };
     });
     await start({ services: { ensureLineAudio } });
     const during = await app.inject({ method: 'POST', url: `/api/episodes/${e.id}/audio` });
@@ -400,7 +402,7 @@ describe('episodes', () => {
 
 describe('characters', () => {
   it('voice-test uses the unsaved voice from the body and returns the file; validates text', async () => {
-    const ensureLineAudio = vi.fn(async (l: Line, _voice: CharacterVoice) => ({ ...l, audio: { file: 'vt.wav', durationMs: 1, mouth: [], hash: 'v' } }));
+    const ensureLineAudio = vi.fn(async (l: Line, _voice: CharacterVoice) => ({ ...l, audio: { file: 'vt.wav', durationMs: 1, mouth: [], hash: 'v', provider: 'azure' as const, fallback: false } }));
     await start({ services: { ensureLineAudio } });
     const voice = { provider: 'azure', voiceName: 'th-TH-AcharaNeural', pitchPct: 10, ratePct: -5 };
     const res = await app.inject({ method: 'POST', url: '/api/characters/ph-a/voice-test', payload: { text: 'ทดสอบเสียง', voice } });

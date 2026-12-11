@@ -21,6 +21,6 @@ export function seed(repos: Repos): void {
     styleGuide: '',
     characterIds: PLACEHOLDER_CHARACTERS.map((c) => c.id),
     captionTemplate: '',
-    subtitleStyle: { fontSize: 84, topPx: 260 },
+    subtitleStyle: { fontSize: 84, topPx: 260, position: 'top' },
   });
 }

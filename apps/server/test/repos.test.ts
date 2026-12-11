@@ -39,7 +39,7 @@ const script = (title = 'เรื่อง', summary = 'สรุป'): Script 
       backgroundId: 'b1',
       camera: 'static',
       characters: [{ characterId: 'c1', slot: 'center', facing: 'right' }],
-      lines: [{ id: 'l1', speakerId: 'c1', text: 'สวัสดี', states: [], effects: [] }],
+      lines: [{ id: 'l1', speakerId: 'c1', kind: 'dialogue', emotion: '', text: 'สวัสดี', states: [], effects: [] }],
     },
   ],
 });
@@ -152,7 +152,7 @@ describe('characters', () => {
       'ตัวละครนี้ถูกล็อกแล้ว แก้หน้าตาไม่ได้',
     );
     const voice = { ...c.voice, pitchPct: 10 };
-    expect(repos.characters.update(c.id, { voice }).voice.pitchPct).toBe(10);
+    expect(repos.characters.update(c.id, { voice }).voice).toMatchObject({ pitchPct: 10 });
   });
 
   it('create accepts a fixed id (seeded placeholders)', () => {

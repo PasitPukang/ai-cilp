@@ -16,7 +16,7 @@ export function RigPreview({ character, background }: Props) {
       script: buildRigSampleScript(character.id, background.id),
       characters: { [character.id]: character },
       backgrounds: { [background.id]: background },
-      subtitleStyle: { fontSize: 84, topPx: 260 },
+      subtitleStyle: { fontSize: 84, topPx: 260, position: 'top' },
       assetBaseUrl: window.location.origin,
     }),
     [character, background],

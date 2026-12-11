@@ -77,7 +77,7 @@ export async function generateBackground(
     { prompt: buildBackgroundPrompt(input.description), pastedResponse },
     LayersSchema,
   );
-  return deps.repos.backgrounds.create({ name: input.name, tags: input.tags ?? [], kind: 'svg', layers });
+  return deps.repos.backgrounds.create({ name: input.name, tags: input.tags ?? [], kind: 'svg', layers, status: 'ready', description: '', prompt: '' });
 }
 
 const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47];
@@ -105,5 +105,5 @@ export async function uploadBackground(
     fs.rmSync(tmp, { force: true });
     throw e;
   }
-  return deps.repos.backgrounds.create({ name: input.name, tags: input.tags ?? [], kind: 'image', imageFile });
+  return deps.repos.backgrounds.create({ name: input.name, tags: input.tags ?? [], kind: 'image', imageFile, status: 'ready', description: '', prompt: '' });
 }

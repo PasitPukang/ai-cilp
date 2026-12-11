@@ -13,6 +13,7 @@ export interface AudioDeps {
 }
 
 export async function ensureLineAudio(line: Line, voice: CharacterVoice, deps: AudioDeps): Promise<Line> {
+  if (voice.provider !== 'azure') throw new VoiceError('ยังไม่รองรับเสียง Gemini');
   // Fresh only if the hash matches and the wav is still on disk (it may have been deleted).
   if (isAudioFresh(line, voice) && fs.existsSync(path.join(deps.audioDir, line.audio!.file))) return line;
 
@@ -39,7 +40,7 @@ export async function ensureLineAudio(line: Line, voice: CharacterVoice, deps: A
 
   const parsed = parseWav(wav);
   const mouth = mouthEnvelope(parsed.samples, parsed.sampleRate);
-  return { ...line, audio: { file, durationMs: parsed.durationMs, mouth, hash } };
+  return { ...line, audio: { file, durationMs: parsed.durationMs, mouth, hash, provider: 'azure', fallback: false } };
 }
 
 /**

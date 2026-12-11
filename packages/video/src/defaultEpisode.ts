@@ -6,7 +6,7 @@ const [a, b] = PLACEHOLDER_CHARACTERS;
 /** Two-shot placeholder episode for the studio and for smoke tests (no audio). */
 export const DEFAULT_EPISODE_PROPS: EpisodeRenderProps = {
   assetBaseUrl: '',
-  subtitleStyle: { fontSize: 84, topPx: 260 },
+  subtitleStyle: { fontSize: 84, topPx: 260, position: 'top' },
   characters: { [a.id]: a, [b.id]: b },
   backgrounds: { [PLACEHOLDER_BACKGROUND.id]: PLACEHOLDER_BACKGROUND },
   script: {
@@ -27,6 +27,8 @@ export const DEFAULT_EPISODE_PROPS: EpisodeRenderProps = {
           {
             id: 'l1',
             speakerId: 'ph-a',
+            kind: 'dialogue',
+            emotion: '',
             text: 'สวัสดี วันนี้เรามาทดลองกัน',
             states: [
               { characterId: 'ph-a', expression: 'happy', action: 'walk_in' },
@@ -37,6 +39,8 @@ export const DEFAULT_EPISODE_PROPS: EpisodeRenderProps = {
           {
             id: 'l2',
             speakerId: 'ph-b',
+            kind: 'dialogue',
+            emotion: '',
             text: 'ระวังนะ สารเคมีอันตรายมาก',
             states: [
               { characterId: 'ph-a', expression: 'normal', action: 'point' },
@@ -58,6 +62,8 @@ export const DEFAULT_EPISODE_PROPS: EpisodeRenderProps = {
           {
             id: 'l3',
             speakerId: 'ph-a',
+            kind: 'dialogue',
+            emotion: '',
             text: 'ว้าย ระเบิดแล้ว',
             states: [
               { characterId: 'ph-a', expression: 'shocked', action: 'wave' },
@@ -68,6 +74,8 @@ export const DEFAULT_EPISODE_PROPS: EpisodeRenderProps = {
           {
             id: 'l4',
             speakerId: 'ph-b',
+            kind: 'dialogue',
+            emotion: '',
             text: 'บอกแล้วไงว่าอย่าผสมสองขวดนั้น',
             states: [{ characterId: 'ph-a', expression: 'crying', action: 'idle' }],
             effects: ['anger_mark', 'tears'],

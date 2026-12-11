@@ -21,6 +21,8 @@ function makeScript(): Script {
   const line: Line = {
     id: 'l1',
     speakerId: 'ph-a',
+    kind: 'dialogue',
+    emotion: '',
     text: 'สวัสดีจ้า',
     states: [
       { characterId: 'ph-a', expression: 'normal', action: 'idle' },
@@ -28,7 +30,7 @@ function makeScript(): Script {
     ],
     effects: [],
   };
-  line.audio = { file: 'x.wav', durationMs: 900, mouth: [0, 1], hash: audioHash(line, a.voice) };
+  line.audio = { file: 'x.wav', durationMs: 900, mouth: [0, 1], hash: audioHash(line, a.voice), provider: 'azure', fallback: false };
   return {
     title: 'ตอนทดสอบ',
     summary: '',

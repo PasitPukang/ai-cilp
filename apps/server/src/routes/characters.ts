@@ -90,7 +90,7 @@ export function characterRoutes(app: FastifyInstance, ctx: AppContext) {
     const text = body.text?.trim() ?? '';
     if (!text) throw new Error('กรุณาพิมพ์ข้อความที่จะทดลองเสียง');
     if (text.length > VOICE_TEST_MAX_CHARS) throw new Error(`ข้อความทดลองเสียงยาวได้ไม่เกิน ${VOICE_TEST_MAX_CHARS} ตัวอักษร`);
-    const line: Line = { id: 'voice-test', speakerId: character.id, text, states: [], effects: [] };
+    const line: Line = { id: 'voice-test', speakerId: character.id, kind: 'dialogue', emotion: '', text, states: [], effects: [] };
     const result = await ctx.services.ensureLineAudio(line, body.voice ?? character.voice, {
       repos,
       audioDir: ctx.audioDir,

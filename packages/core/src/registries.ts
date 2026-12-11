@@ -23,3 +23,9 @@ export type AzureThaiVoice = (typeof AZURE_THAI_VOICES)[number];
 
 export const FPS = 30;
 export const VIDEO = { width: 1080, height: 1920 } as const;
+
+/** Reserved speaker id for narration lines; never a character, never moves a mouth. */
+export const NARRATOR_ID = 'narrator';
+
+export const LINE_KINDS = ['narration', 'dialogue'] as const;
+export type LineKind = (typeof LINE_KINDS)[number];

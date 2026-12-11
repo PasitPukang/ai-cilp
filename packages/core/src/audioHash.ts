@@ -15,13 +15,20 @@ function fnv1a64(input: string): string {
   return hash.toString(16).padStart(16, '0');
 }
 
-/** Identifies the audio a line needs: changes when voice settings or the spoken text change. */
-export function audioHash(line: Line, voice: CharacterVoice): string {
+/** Identifies the audio a line needs: changes when voice settings, model, emotion or the spoken text change. */
+export function audioHash(line: Line, voice: CharacterVoice, model?: string): string {
   return fnv1a64(
-    JSON.stringify([voice.provider, voice.voiceName, voice.pitchPct, voice.ratePct, line.reading ?? line.text]),
+    JSON.stringify([
+      voice.provider,
+      voice.voiceName,
+      voice.provider === 'azure' ? voice.pitchPct : voice.stylePrompt,
+      voice.provider === 'azure' ? voice.ratePct : (model ?? ''),
+      line.emotion,
+      line.reading ?? line.text,
+    ]),
   );
 }
 
-export function isAudioFresh(line: Line, voice: CharacterVoice): boolean {
-  return line.audio?.hash === audioHash(line, voice);
+export function isAudioFresh(line: Line, voice: CharacterVoice, model?: string): boolean {
+  return line.audio?.hash === audioHash(line, voice, model);
 }

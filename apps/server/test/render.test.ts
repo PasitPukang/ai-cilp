@@ -45,7 +45,7 @@ afterEach(() => {
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-const line = (id: string, speakerId: string, text: string): Line => ({ id, speakerId, text, states: [], effects: [] });
+const line = (id: string, speakerId: string, text: string): Line => ({ id, speakerId, kind: 'dialogue', emotion: '', text, states: [], effects: [] });
 
 function setup(shotCount = 3) {
   const [pa, pb] = PLACEHOLDER_CHARACTERS;
@@ -243,13 +243,13 @@ describe('renderEpisode', () => {
     await renderEpisode(episode.id, first.deps);
     const oldHash = renderHash(first.rendered[0].inputProps);
 
-    repos.series.update(series.id, { subtitleStyle: { fontSize: 120, topPx: 200 } });
+    repos.series.update(series.id, { subtitleStyle: { fontSize: 120, topPx: 200, position: 'top' } });
     const f = fakes();
     await renderEpisode(episode.id, f.deps);
     const newHash = renderHash(f.rendered[0].inputProps);
     expect(newHash).not.toBe(oldHash);
     expect(f.rendered).toHaveLength(2);
-    expect(f.rendered[0].inputProps.subtitleStyle).toEqual({ fontSize: 120, topPx: 200 });
+    expect(f.rendered[0].inputProps.subtitleStyle).toEqual({ fontSize: 120, topPx: 200, position: 'top' });
     expect(f.concat.mock.calls[0][0]).toEqual([0, 1].map((i) => path.join(rendersDir, episode.id, newHash, `shot-${i}.mp4`)));
   });
 
@@ -261,9 +261,9 @@ describe('renderEpisode', () => {
     const h = renderHash(props);
     expect(h).toMatch(/^[0-9a-f]{64}$/);
     expect(renderHash({ ...props, assetBaseUrl: 'http://elsewhere:1' })).toBe(h);
-    expect(renderHash({ ...props, subtitleStyle: { fontSize: 1, topPx: 1 } })).not.toBe(h);
+    expect(renderHash({ ...props, subtitleStyle: { fontSize: 1, topPx: 1, position: 'top' } })).not.toBe(h);
     const [cid, ch] = Object.entries(props.characters)[0];
-    expect(renderHash({ ...props, characters: { ...props.characters, [cid]: { ...ch, voice: { ...ch.voice, pitchPct: 5 } } } })).not.toBe(h);
+    expect(renderHash({ ...props, characters: { ...props.characters, [cid]: { ...ch, voice: { provider: 'azure' as const, voiceName: 'th-TH-NiwatNeural' as const, pitchPct: 5, ratePct: 0 } } } })).not.toBe(h);
     const [bid, bg] = Object.entries(props.backgrounds)[0];
     expect(renderHash({ ...props, backgrounds: { [bid]: { ...bg, layers: { far: '', mid: '', near: '' } } } })).not.toBe(h);
   });
@@ -332,7 +332,7 @@ describe('renderEpisode', () => {
   it('stale audio is regenerated before rendering', async () => {
     const { episode, a } = setup(1);
     const script = structuredClone(episode.script);
-    script.shots[0].lines[0].audio = { file: 'old.wav', durationMs: 5000, mouth: [], hash: 'stale' };
+    script.shots[0].lines[0].audio = { file: 'old.wav', durationMs: 5000, mouth: [], hash: 'stale', provider: 'azure', fallback: false };
     repos.episodes.update(episode.id, { script });
 
     const f = fakes();

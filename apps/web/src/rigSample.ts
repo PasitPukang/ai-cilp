@@ -10,6 +10,8 @@ export function buildRigSampleScript(characterId: string, backgroundId: string):
   const line = (id: string, text: string, state: Line['states'][number]): Line => ({
     id,
     speakerId: characterId,
+    kind: 'dialogue',
+    emotion: '',
     text,
     states: [state],
     effects: [],

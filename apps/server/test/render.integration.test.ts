@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { audioHash, type Script } from '@clip/core';
+import { audioHash, type Line, type Script } from '@clip/core';
 import { PLACEHOLDER_BACKGROUND, PLACEHOLDER_CHARACTERS } from '@clip/video';
 import { getVideoMetadata } from '@remotion/renderer';
 import { openDb } from '../src/db/db';
@@ -50,9 +50,9 @@ describe.skipIf(process.env.RUN_RENDER_TESTS !== '1')('renderEpisode (real Remot
     const bg = repos.backgrounds.create({ name: PLACEHOLDER_BACKGROUND.name, tags: [], kind: 'svg', layers: PLACEHOLDER_BACKGROUND.layers });
     const series = repos.series.create({
       name: 'ทดสอบ', bible: '', styleGuide: '', characterIds: [ch.id], captionTemplate: '',
-      subtitleStyle: { fontSize: 84, topPx: 260 },
+      subtitleStyle: { fontSize: 84, topPx: 260, position: 'top' },
     });
-    const line = { id: 'l1', speakerId: ch.id, text: 'สวัสดีครับ', states: [], effects: [] };
+    const line: Line = { id: 'l1', speakerId: ch.id, kind: 'dialogue', emotion: '', text: 'สวัสดีครับ', states: [], effects: [] };
     // Pre-place the wav under its audio hash so no Azure call is needed (~0.75 s of tone).
     const rate = 24000;
     const samples = Array.from({ length: rate * 0.75 }, (_, i) => Math.sin((2 * Math.PI * 220 * i) / rate) * 0.4);
