@@ -201,7 +201,7 @@ describe('new background sanitising and validation', () => {
     expect(ep.script.shots[1]!.backgroundId).not.toContain('new:');
   });
 
-  it('bad key in shot id (even if undeclared slug check) triggers retry', async () => {
+  it('non-slug key in a shot backgroundId triggers retry', async () => {
     const { repos, ch, ready, series } = setup(true);
     const bad = mkScript(ch.id, [ready.id, 'new:Bad Key'], NARRATOR_ID, { newBackgrounds: [good] });
     const { llm, calls } = fakeLlm([bad, mkScript(ch.id, [ready.id])]);
@@ -276,6 +276,18 @@ describe('prompt background lists (empty / waiting)', () => {
       expect(prompt.includes('new:cave | ถ้ำ')).toBe(allow);
       expect(prompt).not.toContain(w.id);
       expect(prompt).not.toContain(waiting.id);
+    }
+  });
+});
+
+describe('draftEpisode prompt wiring', () => {
+  it('passes requested waiting keys to the LLM only in allow mode', async () => {
+    for (const allow of [true, false]) {
+      const { repos, ch, ready, series } = setup(allow);
+      repos.backgrounds.create({ name: 'ถ้ำ', tags: [], kind: 'image', status: 'waiting', key: 'cave' });
+      const { llm, calls } = fakeLlm([mkScript(ch.id, [ready.id])]);
+      await draftEpisode(series.id, undefined, { repos, llm });
+      expect(calls[0]!.prompt.includes('new:cave | ถ้ำ')).toBe(allow);
     }
   });
 });

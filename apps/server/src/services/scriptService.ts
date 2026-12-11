@@ -265,15 +265,16 @@ function loadContext(seriesId: string, repos: Repos) {
     .map((id) => repos.characters.get(id))
     .filter((c): c is Character => !!c);
   if (characters.length === 0) throw new Error('ซีรีส์นี้ยังไม่มีตัวละคร');
-  const backgrounds = repos.backgrounds.list().filter((b) => b.status === 'ready');
+  const allBackgrounds = repos.backgrounds.list();
+  const backgrounds = allBackgrounds.filter((b) => b.status === 'ready');
   if (backgrounds.length === 0 && !series.allowNewBackgrounds) {
     throw new Error(
-      repos.backgrounds.list().length > 0
+      allBackgrounds.length > 0
         ? 'ฉากหลังในคลังยังรอรูปอยู่ อัปโหลดรูปในหน้า ฉากหลัง ก่อน'
         : 'ยังไม่มีฉากหลัง',
     );
   }
-  return { series, characters, backgrounds };
+  return { series, characters, backgrounds, allBackgrounds };
 }
 
 async function generateScript(
@@ -284,12 +285,12 @@ async function generateScript(
   excludeNumber?: number,
 ): Promise<Script> {
   const { repos, llm } = deps;
-  const { series, characters, backgrounds } = loadContext(seriesId, repos);
+  const { series, characters, backgrounds, allBackgrounds } = loadContext(seriesId, repos);
   const recent = repos.episodes
     .recentSummaries(seriesId, 11)
     .filter((r) => r.number !== excludeNumber)
     .slice(0, 10);
-  const prompt = buildScriptPrompt({ series, characters, backgrounds, recent, idea });
+  const prompt = buildScriptPrompt({ series, characters, backgrounds: allBackgrounds, recent, idea });
   const scriptSchema = makeScriptSchema({
     characterIds: characters.map((c) => c.id),
     backgroundIds: backgrounds.map((b) => b.id),
