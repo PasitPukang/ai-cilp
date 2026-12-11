@@ -673,3 +673,23 @@ describe('series narrator must be a series character', () => {
     expect(ok.statusCode).toBe(200);
   });
 });
+
+describe('series narrator edge cases', () => {
+  it('a stored dangling narrator does not block a name-only PUT', async () => {
+    await start();
+    repos.series.update(series().id, { narrator: { characterId: 'gone' } });
+    const res = await app.inject({ method: 'PUT', url: `/api/series/${series().id}`, payload: { name: 'ชื่อใหม่' } });
+    expect(res.statusCode).toBe(200);
+    expect(repos.series.get(series().id)?.name).toBe('ชื่อใหม่');
+  });
+
+  it('a series created without a narrator has narrator {} and saves a name or a cast change', async () => {
+    await start();
+    const created = await app.inject({ method: 'POST', url: '/api/series', payload: { name: 'ใหม่', bible: '', characterIds: [] } });
+    expect(created.statusCode).toBe(200);
+    const { id } = created.json();
+    expect(repos.series.get(id)?.narrator).toEqual({});
+    const res = await app.inject({ method: 'PUT', url: `/api/series/${id}`, payload: { characterIds: [series().characterIds[0]] } });
+    expect(res.statusCode).toBe(200);
+  });
+});

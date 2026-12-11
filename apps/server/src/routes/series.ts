@@ -37,7 +37,7 @@ export function seriesRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post('/series', async (req) => {
     const input = SeriesCreateSchema.parse(req.body ?? {});
     checkCharacters(input.characterIds);
-    checkNarrator(input.narrator.characterId, input.characterIds);
+    checkNarrator(input.narrator?.characterId, input.characterIds);
     return repos.series.create(input);
   });
 
@@ -46,7 +46,10 @@ export function seriesRoutes(app: FastifyInstance, ctx: AppContext) {
     checkCharacters(patch.characterIds);
     const stored = repos.series.get(req.params.id);
     if (!stored) throw new NotFoundError('ไม่พบซีรีส์');
-    checkNarrator((patch.narrator ?? stored.narrator).characterId, patch.characterIds ?? stored.characterIds);
+    // Only when the patch touches the cast or the narrator: older rows with a dangling narrator stay saveable.
+    if (patch.narrator || patch.characterIds) {
+      checkNarrator((patch.narrator ?? stored.narrator)?.characterId, patch.characterIds ?? stored.characterIds);
+    }
     // A partial subtitle style never resets the fields it leaves out (e.g. position).
     const { subtitleStyle: partialStyle, ...rest } = patch;
     return repos.series.update(req.params.id, partialStyle ? { ...rest, subtitleStyle: { ...stored.subtitleStyle, ...partialStyle } } : rest);

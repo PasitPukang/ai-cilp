@@ -153,6 +153,21 @@ describe('fix round 1', () => {
     expect(sent.characterIds).toEqual([]);
   });
 
+  it('a dangling narrator loads as unset and saving sends narrator {}', async () => {
+    const calls = mockApi({
+      'GET /api/series': () => json([{ ...series, narrator: { characterId: 'gone' } }]),
+      'PUT /api/series/s1': () => json(series),
+    });
+    const user = userEvent.setup();
+    wrap('/series', <Series />);
+    const select = await screen.findByLabelText('ผู้บรรยาย');
+    expect(select).toHaveValue('');
+    expect(screen.getByRole('option', { name: 'ยังไม่ตั้งผู้บรรยาย' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'บันทึก' }));
+    await waitFor(() => expect(calls.some((c) => c.method === 'PUT')).toBe(true));
+    expect(body(calls.find((c) => c.method === 'PUT')).narrator).toEqual({});
+  });
+
   it('a gemini voice not in the loaded list snaps to the first listed voice', async () => {
     mockApi({ 'GET /api/series': () => json([{ ...series, narrator: { voice: { provider: 'gemini', voiceName: 'Ghost', stylePrompt: '' } } }]) });
     wrap('/series', <Series />);

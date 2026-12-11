@@ -18,8 +18,12 @@ const SEPARATE = 'separate';
 const DEFAULT_NARRATOR_VOICE: CharacterVoice = { provider: 'azure', voiceName: 'th-TH-PremwadeeNeural', pitchPct: 0, ratePct: 0 };
 
 // Series saved before the cap may hold a bigger size; show (and later save) the clamped one.
+const hasDanglingNarrator = (s: SeriesData) => Boolean(s.narrator?.characterId && !s.characterIds.includes(s.narrator.characterId));
+
 const toDraft = ({ id: _id, ...rest }: SeriesData): Draft => ({
   ...rest,
+  // A narrator who is no longer in the cast is dropped; the next save clears it.
+  narrator: hasDanglingNarrator({ id: _id, ...rest }) ? {} : rest.narrator,
   subtitleStyle: { ...rest.subtitleStyle, fontSize: clampSubtitleFontSize(rest.subtitleStyle.fontSize) },
 });
 
@@ -118,7 +122,7 @@ export function Series() {
   };
   const update = (patch: Partial<Draft>) => setDraft((d) => (d ? { ...d, ...patch } : d));
   const replace = (s: SeriesData) => setList((l) => l?.map((x) => (x.id === s.id ? s : x)) ?? [s]);
-  const dirty = Boolean(current && draft && JSON.stringify(toDraft(current)) !== JSON.stringify(draft));
+  const dirty = Boolean(current && draft && (hasDanglingNarrator(current) || JSON.stringify(toDraft(current)) !== JSON.stringify(draft)));
 
   async function save() {
     if (!draft) return;
