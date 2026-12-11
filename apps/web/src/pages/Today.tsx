@@ -20,8 +20,7 @@ type RenderJob = {
 
 const POLL_MS = 3000;
 
-function localToday(): string {
-  const d = new Date();
+function localDate(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
@@ -146,7 +145,7 @@ export function Today() {
   const loadEpisodes = useCallback(async () => {
     if (!seriesId) return;
     try {
-      setEpisodes(await api.get<Episode[]>(`/api/episodes?seriesId=${encodeURIComponent(seriesId)}&createdOn=${localToday()}`));
+      setEpisodes(await api.get<Episode[]>(`/api/episodes?seriesId=${encodeURIComponent(seriesId)}`));
     } catch (e) {
       notify('error', errorMessage(e));
     }
@@ -211,6 +210,13 @@ export function Today() {
     }
   }
 
+  // Today's episodes first; earlier ones stay listed until they are marked as posted.
+  const today = localDate(new Date());
+  const todays = episodes?.filter((e) => localDate(new Date(e.createdAt)) === today) ?? null;
+  const pending = (episodes ?? [])
+    .filter((e) => localDate(new Date(e.createdAt)) !== today && e.status !== 'posted')
+    .sort((a, b) => b.number - a.number);
+
   const draftButton = (
     <Button variant="primary" loading={drafting} disabled={!seriesId} onClick={draftToday}>
       ✨ ร่างบทวันนี้
@@ -252,17 +258,29 @@ export function Today() {
       {series && series.length === 0 && (
         <div className="card empty">ยังไม่มีซีรีส์ สร้างซีรีส์ก่อนแล้วค่อยมาร่างบทที่นี่</div>
       )}
-      {series && series.length > 0 && episodes && episodes.length === 0 && (
+      {series && series.length > 0 && todays && todays.length === 0 && (
         <div className="card empty">
           <p>วันนี้ยังไม่มีตอนใหม่ กดปุ่มด้านล่างให้ AI ช่วยร่างบทได้เลย</p>
           {draftButton}
         </div>
       )}
       <div className="grid">
-        {episodes?.map((ep) => (
+        {todays?.map((ep) => (
           <EpisodeCard key={ep.id} episode={ep} onChanged={loadEpisodes} />
         ))}
       </div>
+
+      {pending.length > 0 && (
+        <section aria-label="ตอนที่ยังค้างอยู่">
+          <h2>ตอนที่ยังค้างอยู่</h2>
+          <p className="muted">ตอนจากวันก่อน ๆ ที่ยังไม่ได้ทำเครื่องหมายว่าโพสต์แล้ว</p>
+          <div className="grid">
+            {pending.map((ep) => (
+              <EpisodeCard key={ep.id} episode={ep} onChanged={loadEpisodes} />
+            ))}
+          </div>
+        </section>
+      )}
 
       {paste.pending && <PastePrompt prompt={paste.pending.prompt} onSubmit={submitPaste} onCancel={paste.cancel} />}
     </div>

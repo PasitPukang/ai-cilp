@@ -67,4 +67,24 @@ describe('Today', () => {
     expect(screen.getByRole('link', { name: /หมาแมวตกเหว/ })).toHaveAttribute('href', '/episodes/e1');
     expect(screen.queryByText('ติดป้าย AI-generated แล้วหรือยัง')).not.toBeInTheDocument();
   });
+
+  it('lists earlier unposted episodes under ตอนที่ยังค้างอยู่ and hides posted ones', async () => {
+    const yesterday = new Date(Date.now() - 36 * 3600 * 1000).toISOString();
+    const calls = mockApi([
+      episode({ id: 'old1', number: 1, status: 'edited', renderFile: undefined, createdAt: yesterday,
+        script: { ...script, title: 'ตอนเก่าค้าง' } }),
+      episode({ id: 'old2', number: 2, status: 'posted', createdAt: yesterday,
+        script: { ...script, title: 'ตอนเก่าโพสต์แล้ว' } }),
+      episode({ id: 'new3', number: 3, status: 'draft', renderFile: undefined,
+        script: { ...script, title: 'ตอนวันนี้' } }),
+    ]);
+    renderToday();
+
+    const section = await screen.findByRole('region', { name: 'ตอนที่ยังค้างอยู่' });
+    expect(section).toHaveTextContent('ตอนเก่าค้าง');
+    expect(section).not.toHaveTextContent('ตอนวันนี้');
+    expect(screen.queryByText('ตอนเก่าโพสต์แล้ว')).toBeNull();
+    expect(screen.getByText('ตอนวันนี้')).toBeInTheDocument();
+    expect(calls.some((c) => c.url.startsWith('/api/episodes?') && c.url.includes('createdOn'))).toBe(false);
+  });
 });
