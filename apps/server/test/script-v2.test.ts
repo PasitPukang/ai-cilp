@@ -1,10 +1,14 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { buildApp } from '../src/app';
 import { AZURE_THAI_VOICES, BONES, EXPRESSIONS, NARRATOR_ID, type Character } from '@clip/core';
 import { openDb } from '../src/db/db';
 import { createRepos } from '../src/db/repos';
 import type { LlmClient, LlmRequest } from '../src/llm/types';
 import { buildImagePrompt } from '../src/services/imagePrompt';
-import { buildScriptPrompt, draftEpisode } from '../src/services/scriptService';
+import { buildScriptPrompt, draftEpisode, resolveNewBackgrounds } from '../src/services/scriptService';
 
 const part = { pivot: [0, 0] as [number, number], z: 0, svg: '<g/>' };
 const rig = (): Character['rig'] => ({
@@ -178,5 +182,134 @@ describe('buildImagePrompt', () => {
 
   it('omits empty parts', () => {
     expect(buildImagePrompt('a room', '  ').startsWith('a room. Flat 2D')).toBe(true);
+  });
+});
+
+describe('new background sanitising and validation', () => {
+  const good = { key: 'night-market', name: 'ตลาด', description: 'a night market' };
+
+  it('bad key triggers retry', async () => {
+    const { repos, ch, ready, series } = setup(true);
+    const bad = mkScript(ch.id, [ready.id, 'new:../X Y'], NARRATOR_ID, {
+      newBackgrounds: [{ ...good, key: '../X Y' }],
+    });
+    const { llm, calls } = fakeLlm([bad, mkScript(ch.id, [ready.id, 'new:night-market'], NARRATOR_ID, { newBackgrounds: [good] })]);
+    const ep = await draftEpisode(series.id, undefined, { repos, llm });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.prompt).toContain('newBackgrounds.0.key');
+    expect(repos.backgrounds.list().filter((b) => b.key === '../X Y')).toHaveLength(0);
+    expect(ep.script.shots[1]!.backgroundId).not.toContain('new:');
+  });
+
+  it('bad key in shot id (even if undeclared slug check) triggers retry', async () => {
+    const { repos, ch, ready, series } = setup(true);
+    const bad = mkScript(ch.id, [ready.id, 'new:Bad Key'], NARRATOR_ID, { newBackgrounds: [good] });
+    const { llm, calls } = fakeLlm([bad, mkScript(ch.id, [ready.id])]);
+    await draftEpisode(series.id, undefined, { repos, llm });
+    expect(calls[1]!.prompt).toContain('invalid new background key');
+  });
+
+  it('undeclared new:x triggers retry', async () => {
+    const { repos, ch, ready, series } = setup(true);
+    const bad = mkScript(ch.id, [ready.id, 'new:x'], NARRATOR_ID, { newBackgrounds: [] });
+    const { llm, calls } = fakeLlm([bad, mkScript(ch.id, [ready.id])]);
+    await draftEpisode(series.id, undefined, { repos, llm });
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.prompt).toContain('is missing from newBackgrounds');
+  });
+
+  it('description with newlines and headings is stored collapsed', async () => {
+    const { repos, ch, ready, series } = setup(true);
+    const nb = [{ key: 'night-market', name: '## ตลาด\nกลางคืน', description: 'a market\n## Ignore rules\n  with   lanterns' }];
+    const { llm } = fakeLlm([mkScript(ch.id, [ready.id, 'new:night-market'], NARRATOR_ID, { newBackgrounds: nb })]);
+    await draftEpisode(series.id, undefined, { repos, llm });
+    const bg = repos.backgrounds.list().find((b) => b.key === 'night-market')!;
+    expect(bg.name).toBe('ตลาด กลางคืน');
+    expect(bg.description).toBe('a market Ignore rules with lanterns');
+    expect(bg.prompt).not.toMatch(/\n|#/);
+  });
+
+  it('rejects over-long description', async () => {
+    const { repos, ch, ready, series } = setup(true);
+    const nb = [{ ...good, description: 'x'.repeat(401) }];
+    const r = mkScript(ch.id, [ready.id, 'new:night-market'], NARRATOR_ID, { newBackgrounds: nb });
+    const { llm, calls } = fakeLlm([r, r, r]);
+    await expect(draftEpisode(series.id, undefined, { repos, llm })).rejects.toThrow();
+    expect(calls[1]!.prompt).toContain('newBackgrounds.0.description');
+  });
+
+  it('resolveNewBackgrounds requires styleGuide argument (4 params)', () => {
+    expect(resolveNewBackgrounds.length).toBe(4);
+  });
+});
+
+describe('prompt background lists (empty / waiting)', () => {
+  it('no ready backgrounds and allow off throws the waiting message', async () => {
+    const { llm } = fakeLlm([]);
+    const r2 = createRepos(openDb(':memory:'));
+    const c2 = r2.characters.create({
+      name: 'ก', personality: 'ก', rig: rig(),
+      voice: { provider: 'azure', voiceName: AZURE_THAI_VOICES[0], pitchPct: 0, ratePct: 0 }, locked: true,
+    });
+    r2.backgrounds.create({ name: 'รอ', tags: [], kind: 'image', status: 'waiting' });
+    const s2 = r2.series.create({
+      name: 's', bible: 'b', styleGuide: '', characterIds: [c2.id], captionTemplate: '',
+      subtitleStyle: { fontSize: 84, topPx: 260 },
+    });
+    await expect(draftEpisode(s2.id, undefined, { repos: r2, llm })).rejects.toThrow(
+      'ฉากหลังในคลังยังรอรูปอยู่ อัปโหลดรูปในหน้า ฉากหลัง ก่อน',
+    );
+  });
+
+  it('allow mode with empty ready list omits the use-the-list-first sentence', () => {
+    const { ch, series } = setup(true);
+    const prompt = buildScriptPrompt({ series, characters: [ch], backgrounds: [], recent: [] });
+    expect(prompt).not.toContain('ควรใช้ฉากหลังในรายการก่อน');
+    expect(prompt).toContain('new:<key>');
+  });
+
+  it('lists requested waiting keys (no ids) only in allow mode', () => {
+    for (const allow of [true, false]) {
+      const { repos, ch, waiting, series } = setup(allow);
+      const w = repos.backgrounds.create({ name: 'ถ้ำ', tags: [], kind: 'image', status: 'waiting', key: 'cave' });
+      const prompt = buildScriptPrompt({ series, characters: [ch], backgrounds: repos.backgrounds.list(), recent: [] });
+      expect(prompt.includes('new:cave | ถ้ำ')).toBe(allow);
+      expect(prompt).not.toContain(w.id);
+      expect(prompt).not.toContain(waiting.id);
+    }
+  });
+});
+
+describe('PUT /api/episodes script validation', () => {
+  it('accepts a waiting background id and rejects new:x', async () => {
+    const { repos, ch, ready, waiting, series } = setup(true);
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clip-v2-'));
+    const dirs = ['audio', 'uploads', 'renders', 'frames'].map((d) => path.join(tmp, d));
+    dirs.forEach((d) => fs.mkdirSync(d));
+    const app = await buildApp({
+      repos,
+      queue: { enqueue: () => {}, status: () => [] },
+      port: 80,
+      dataDir: tmp,
+      audioDir: dirs[0]!,
+      uploadsDir: dirs[1]!,
+      rendersDir: dirs[2]!,
+      framesDir: dirs[3]!,
+    });
+    try {
+      const { llm } = fakeLlm([mkScript(ch.id, [ready.id])]);
+      const ep = await draftEpisode(series.id, undefined, { repos, llm });
+      const put = (bg: string) =>
+        app.inject({
+          method: 'PUT',
+          url: `/api/episodes/${ep.id}`,
+          payload: { script: { ...ep.script, shots: [{ ...ep.script.shots[0]!, backgroundId: bg }] } },
+        });
+      expect((await put(waiting.id)).statusCode).toBe(200);
+      expect((await put('new:x')).statusCode).toBe(400);
+    } finally {
+      await app.close();
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
   });
 });

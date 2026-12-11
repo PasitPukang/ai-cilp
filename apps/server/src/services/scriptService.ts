@@ -67,6 +67,16 @@ const SLOT_TH: Record<(typeof SLOTS)[number], string> = {
 const list = <K extends string>(values: readonly K[], th: Record<K, string>) =>
   values.map((v) => `- ${v} = ${th[v]}`).join('\n');
 
+/** One line, single spaces, no leading `#` so LLM/user text cannot inject prompt headings. */
+function collapse(text: string): string {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*#+\s*/, ''))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export function buildScriptPrompt(ctx: {
   series: Series;
   characters: Character[];
@@ -83,18 +93,32 @@ export function buildScriptPrompt(ctx: {
     '## ตัวละคร (ใช้ id ตามที่ระบุเท่านั้น)\n' +
       characters.map((c) => `- id: ${c.id} | ชื่อ: ${c.name} | นิสัย: ${c.personality}`).join('\n'),
   );
+  const ready = backgrounds.filter((b) => b.status === 'ready');
   parts.push(
     '## ฉากหลัง (ใช้ id ตามที่ระบุเท่านั้น)\n' +
-      backgrounds
-        .filter((b) => b.status === 'ready')
-        .map((b) => `- id: ${b.id} | ชื่อ: ${b.name}${b.description ? ` | ลักษณะ: ${b.description}` : ''}`)
+      ready
+        .map(
+          (b) =>
+            `- id: ${b.id} | ชื่อ: ${collapse(b.name)}${b.description ? ` | ลักษณะ: ${collapse(b.description)}` : ''}`,
+        )
         .join('\n'),
   );
+  const requested = backgrounds.filter((b) => b.status === 'waiting' && b.key);
+  const requestedList =
+    requested.length > 0
+      ? 'ฉากที่เคยขอไว้แล้ว (ยังรอรูป) ถ้าต้องการฉากเหล่านี้ให้ใช้ key เดิม ห้ามคิด key ใหม่ซ้ำ:\n' +
+        requested.map((b) => `- new:${b.key} | ${collapse(b.name)}`).join('\n') +
+        '\n'
+      : '';
   parts.push(
     series.allowNewBackgrounds
       ? '## ฉากหลังใหม่\n' +
-          'ควรใช้ฉากหลังในรายการก่อน แต่ถ้าจำเป็นจริงๆ ให้ใช้ backgroundId เป็น "new:<key>" (key = ชื่อสั้นภาษาอังกฤษแบบ slug เช่น "new:night-market") ' +
-          'และใส่ฉากนั้นใน newBackgrounds ระดับบนสุดของ JSON เป็น [{ "key": "night-market", "name": "ชื่อฉาก", "description": "คำอธิบายฉากหลังให้ละเอียด (ไม่มีคน ไม่มีตัวหนังสือ)" }]'
+          (ready.length > 0
+            ? 'ควรใช้ฉากหลังในรายการก่อน แต่ถ้าจำเป็นจริงๆ '
+            : 'ในรายการยังไม่มีฉากหลังที่พร้อมใช้ ให้ขอฉากใหม่ได้ ') +
+          'ให้ใช้ backgroundId เป็น "new:<key>" (key = ชื่อสั้นภาษาอังกฤษตัวพิมพ์เล็กแบบ slug เช่น "new:night-market") ' +
+          'และใส่ฉากนั้นใน newBackgrounds ระดับบนสุดของ JSON เป็น [{ "key": "night-market", "name": "ชื่อฉาก", "description": "คำอธิบายฉากหลังให้ละเอียด (ไม่มีคน ไม่มีตัวหนังสือ)" }]\n' +
+          requestedList.trimEnd()
       : '## ฉากหลังใหม่\nใช้ได้เฉพาะฉากหลังในรายการเท่านั้น',
   );
   parts.push(
@@ -187,8 +211,14 @@ function freshIds(raw: unknown): unknown {
   return script;
 }
 
+const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const cleanText = (max: number) =>
+  z
+    .string()
+    .transform(collapse)
+    .pipe(z.string().min(1).max(max));
 const NewBackgroundsSchema = z
-  .array(z.object({ key: z.string().min(1), name: z.string().min(1), description: z.string().min(1) }))
+  .array(z.object({ key: z.string().regex(SLUG).max(40), name: cleanText(60), description: cleanText(400) }))
   .default([]);
 type NewBackground = z.infer<typeof NewBackgroundsSchema>[number];
 
@@ -197,7 +227,7 @@ export function resolveNewBackgrounds(
   script: Script,
   newBackgrounds: NewBackground[],
   repos: Repos,
-  styleGuide = '',
+  styleGuide: string,
 ): Script {
   const resolved = new Map<string, string>();
   const out = structuredClone(script);
@@ -236,7 +266,13 @@ function loadContext(seriesId: string, repos: Repos) {
     .filter((c): c is Character => !!c);
   if (characters.length === 0) throw new Error('ซีรีส์นี้ยังไม่มีตัวละคร');
   const backgrounds = repos.backgrounds.list().filter((b) => b.status === 'ready');
-  if (backgrounds.length === 0 && !series.allowNewBackgrounds) throw new Error('ยังไม่มีฉากหลัง');
+  if (backgrounds.length === 0 && !series.allowNewBackgrounds) {
+    throw new Error(
+      repos.backgrounds.list().length > 0
+        ? 'ฉากหลังในคลังยังรอรูปอยู่ อัปโหลดรูปในหน้า ฉากหลัง ก่อน'
+        : 'ยังไม่มีฉากหลัง',
+    );
+  }
   return { series, characters, backgrounds };
 }
 
@@ -274,6 +310,14 @@ async function generateScript(
     }
     const known = new Set(nb.data.map((n) => n.key));
     parsed.data.shots.forEach((shot, si) => {
+      if (shot.backgroundId.startsWith('new:') && !SLUG.test(shot.backgroundId.slice(4))) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['shots', si, 'backgroundId'],
+          message: `invalid new background key in "${shot.backgroundId}" (use lowercase a-z, 0-9 and hyphens)`,
+        });
+        return;
+      }
       if (shot.backgroundId.startsWith('new:') && !known.has(shot.backgroundId.slice(4))) {
         const key = shot.backgroundId.slice(4);
         const exists = repos.backgrounds.list().some((b) => b.key === key);
