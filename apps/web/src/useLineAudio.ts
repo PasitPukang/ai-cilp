@@ -6,6 +6,8 @@ import type { AudioBusy } from './components/LineCard';
 type Options = {
   episodeId: string;
   characters: Record<string, Character>;
+  /** Settings ttsModel: part of the cache hash of Gemini lines. */
+  ttsModel: string;
   readOnly: boolean;
   /** Saves pending edits first: the server makes the voice from the stored line. */
   flush: () => Promise<boolean>;
@@ -15,7 +17,7 @@ type Options = {
 };
 
 /** ▶ ฟัง / 🔄 สร้างเสียงใหม่ for single lines; one line plays at a time. */
-export function useLineAudio({ episodeId, characters, readOnly, flush, onAudio, onError, onConflict }: Options) {
+export function useLineAudio({ episodeId, characters, ttsModel, readOnly, flush, onAudio, onError, onConflict }: Options) {
   const [busy, setBusyMap] = useState<Record<string, AudioBusy>>({});
   const [missing, setMissing] = useState<Set<string>>(() => new Set());
   const player = useRef<{ lineId: string; audio: HTMLAudioElement } | null>(null);
@@ -88,7 +90,7 @@ export function useLineAudio({ episodeId, characters, readOnly, flush, onAudio, 
   async function play(line: Line) {
     if (busy[line.id] === 'playing') return stop();
     const voice = characters[line.speakerId]?.voice;
-    const fresh = Boolean(voice && line.audio && isAudioFresh(line, voice) && !missing.has(line.id));
+    const fresh = Boolean(voice && line.audio && isAudioFresh(line, voice, voice.provider === 'gemini' ? ttsModel : undefined) && !missing.has(line.id));
     if (fresh && (await playFile(line.id, line.audio!.file))) return;
     // Stale, never made, or the file is gone: make it, then play.
     if (fresh) setMissingFor(line.id, true);

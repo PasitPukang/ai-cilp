@@ -47,7 +47,7 @@ const FALLBACK_AZURE = {
 
 function linePrefix(line: Line): string {
   const t = line.text;
-  return `บรรทัด "${t.length > 20 ? t.slice(0, 20) : t}…": `;
+  return `บรรทัด "${t.length > 20 ? `${t.slice(0, 20)}…` : t}": `;
 }
 
 function writeAtomic(fullPath: string, wav: Buffer, dir: string) {

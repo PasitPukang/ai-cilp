@@ -14,6 +14,7 @@ type Props = {
   readOnly: boolean;
   audioBusy: AudioBusy;
   audioMissing: boolean;
+  ttsModel: string;
   onChange: (line: Line) => void;
   onMove: (delta: -1 | 1) => void;
   onDelete: () => void;
@@ -28,7 +29,7 @@ export function LineCard(p: Props) {
   const [showReading, setShowReading] = useState(Boolean(line.reading));
   const speaker = characters[line.speakerId];
   const noAudio = !line.audio;
-  const stale = !noAudio && (p.audioMissing || !speaker || !isAudioFresh(line, speaker.voice));
+  const stale = !noAudio && (p.audioMissing || !speaker || !isAudioFresh(line, speaker.voice, speaker.voice.provider === 'gemini' ? p.ttsModel : undefined));
 
   const setState = (characterId: string, patch: { expression?: Expression; action?: Action }) =>
     p.onChange({ ...line, states: line.states.map((s) => (s.characterId === characterId ? { ...s, ...patch } : s)) });

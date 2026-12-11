@@ -17,6 +17,7 @@ type Props = {
   backgrounds: Background[];
   audioBusy: Record<string, AudioBusy>;
   missingAudio: Set<string>;
+  ttsModel: string;
   onChange: (shot: Shot) => void;
   onMove: (delta: -1 | 1) => void;
   onDelete: () => void;
@@ -125,6 +126,7 @@ export function ShotCard(p: Props) {
             readOnly={readOnly}
             audioBusy={p.audioBusy[line.id] ?? null}
             audioMissing={p.missingAudio.has(line.id)}
+            ttsModel={p.ttsModel}
             onChange={(l) => setLines(shot.lines.map((x) => (x.id === l.id ? l : x)))}
             onMove={(d) => setLines(move(shot.lines, li, d))}
             onDelete={() => setLines(shot.lines.filter((x) => x.id !== line.id))}

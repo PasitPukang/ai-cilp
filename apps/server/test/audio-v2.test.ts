@@ -155,6 +155,14 @@ describe('gemini synthesis', () => {
   });
 });
 
+describe('line prefix', () => {
+  it('only appends … when the text is longer than 20 chars', async () => {
+    geminiMode = 'quota';
+    repos.settings.update({ azureKey: undefined });
+    await expect(ensureLineAudio(mkLine({ text: 'สั้น ๆ' }), gv, deps())).rejects.toThrow('บรรทัด "สั้น ๆ": โควตา');
+  });
+});
+
 describe('routes', () => {
   it('GET /api/voices/gemini returns fallback list without key', async () => {
     repos.settings.update({ geminiApiKey: undefined });
@@ -175,23 +183,67 @@ describe('routes', () => {
       payload: { text: 'ทดสอบ', voice: gv, emotion: 'โกรธ' },
     });
     expect(test.statusCode).toBe(200);
+    expect(test.json()).toMatchObject({ fallback: false });
     expect(calls.at(-1)!.body.contents[0].parts[0].speech_metadata.style).toBe('เสียงนุ่ม, โกรธ');
     await app.close();
   });
 });
 
 describe('backupBeforeV2', () => {
-  it('backs up once before first write', () => {
+  const sampleChar = () => {
+    const { id: _i, createdAt: _c, ...c } = repos.characters.get('ph-a')!;
+    return c;
+  };
+
+  it('backs up once before first write, without the new row, across repos', () => {
     const dataDir = fs.mkdtempSync(path.join(tmp, 'data-'));
-    const r = createRepos(openDb(':memory:'), { beforeFirstV2Write: (x) => backupBeforeV2(dataDir, x) });
+    const live = openDb(path.join(dataDir, 'app.db'));
+    const r = createRepos(live, { beforeFirstV2Write: (x) => backupBeforeV2(dataDir, x) });
+    // existing Phase 1 data
+    live.prepare(`INSERT INTO characters (id, data) VALUES ('old', ?)`).run(
+      JSON.stringify({ ...repos.characters.get('ph-a')!, id: 'old' }),
+    );
     expect(r.settings.get().schemaVersion).toBe(1);
-    r.characters.create(repos.characters.get('ph-a')! as never);
+    r.characters.create(sampleChar(), 'new-char');
     const dir = path.join(dataDir, 'backup');
     const files = fs.readdirSync(dir);
     expect(files).toHaveLength(1);
     expect(files[0]).toMatch(/^app-\d{8}-\d{6}\.db$/);
     expect(r.settings.get().schemaVersion).toBe(2);
-    r.series.create({ name: 'x', bible: '', styleGuide: '', characterIds: [], captionTemplate: '' } as never);
+
+    const backup = openDb(path.join(dir, files[0]));
+    const ids = createRepos(backup).characters.list().map((c) => c.id);
+    expect(ids).toEqual(['old']);
+    backup.close();
+
+    const { id: _s, ...ser } = repos.series.list()[0];
+    r.series.create(ser);
+    const { id: _b, ...bg } = repos.backgrounds.get('ph-bg')!;
+    r.backgrounds.create(bg, 'bg2');
     expect(fs.readdirSync(dir)).toHaveLength(1);
+    live.close();
+  });
+
+  it('fresh install skips the copy but still marks schemaVersion 2', () => {
+    const dataDir = fs.mkdtempSync(path.join(tmp, 'data-'));
+    const r = createRepos(openDb(':memory:'), { beforeFirstV2Write: (x) => backupBeforeV2(dataDir, x) });
+    r.characters.create(sampleChar(), 'first');
+    expect(fs.existsSync(path.join(dataDir, 'backup'))).toBe(false);
+    expect(r.settings.get().schemaVersion).toBe(2);
+  });
+
+  it('unwritable backup dir → Thai error, row not written, schemaVersion unchanged', () => {
+    const dataDir = fs.mkdtempSync(path.join(tmp, 'data-'));
+    fs.writeFileSync(path.join(dataDir, 'backup'), 'i am a file');
+    const db = openDb(':memory:');
+    const r = createRepos(db, { beforeFirstV2Write: (x) => backupBeforeV2(dataDir, x) });
+    db.prepare(`INSERT INTO characters (id, data) VALUES ('old', ?)`).run(
+      JSON.stringify({ ...repos.characters.get('ph-a')!, id: 'old' }),
+    );
+    expect(() => r.characters.create(sampleChar(), 'new-char')).toThrow(
+      'สำรองฐานข้อมูลก่อนอัปเกรดไม่สำเร็จ: ตรวจว่าโฟลเดอร์ data เขียนได้และมีที่ว่างพอ',
+    );
+    expect(r.characters.get('new-char')).toBeUndefined();
+    expect(r.settings.get().schemaVersion).toBe(1);
   });
 });

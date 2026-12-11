@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import type { Background, Character, Episode, Script, Series, Shot } from '@clip/core';
+import { SettingsSchema, type Background, type Character, type Episode, type Script, type Series, type Shot } from '@clip/core';
 import { api, ApiError, errorMessage, usePasteFlow } from '../api';
 import { Button } from '../components/Button';
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -14,7 +14,10 @@ import { useToast } from '../toast';
 import { useAutosave } from '../useAutosave';
 import { useLineAudio } from '../useLineAudio';
 
+const DEFAULT_TTS_MODEL = SettingsSchema.parse({}).ttsModel;
+
 type Loaded = {
+  ttsModel: string;
   series: Series;
   cast: Character[];
   characters: Record<string, Character>;
@@ -71,17 +74,18 @@ export function EpisodeEditor() {
 
   const load = useCallback(async () => {
     try {
-      const [ep, seriesList, characterList, backgrounds] = await Promise.all([
+      const [ep, seriesList, characterList, backgrounds, settings] = await Promise.all([
         api.get<Episode>(`/api/episodes/${id}`),
         api.get<Series[]>('/api/series'),
         api.get<Character[]>('/api/characters'),
         api.get<Background[]>('/api/backgrounds'),
+        api.get<{ ttsModel?: string }>('/api/settings').catch(() => undefined),
       ]);
       const series = seriesList.find((s) => s.id === ep.seriesId);
       if (!series) throw new Error('ไม่พบซีรีส์ของตอนนี้');
       const characters = byId(characterList);
       const cast = series.characterIds.map((cid) => characters[cid]).filter(Boolean);
-      setLoaded({ series, cast, characters, backgrounds });
+      setLoaded({ series, cast, characters, backgrounds, ttsModel: settings?.ttsModel || DEFAULT_TTS_MODEL });
       applyEpisode(ep);
     } catch (e) {
       setLoadError(errorMessage(e));
@@ -95,6 +99,7 @@ export function EpisodeEditor() {
   const audio = useLineAudio({
     episodeId: id,
     characters: loaded?.characters ?? {},
+    ttsModel: loaded?.ttsModel ?? DEFAULT_TTS_MODEL,
     readOnly,
     flush: autosave.flush,
     onAudio: (line) => setDraft((d) => d && { ...d, script: mergeAudio(d.script, [line]) }),
@@ -228,6 +233,7 @@ export function EpisodeEditor() {
             backgrounds={loaded.backgrounds}
             audioBusy={audio.busy}
             missingAudio={audio.missing}
+            ttsModel={loaded.ttsModel}
             onChange={(s) => setShots(script.shots.map((x) => (x.id === s.id ? s : x)))}
             onMove={(d) => setShots(move(script.shots, i, d))}
             onDelete={() => setConfirm({ kind: 'deleteShot', index: i })}
@@ -248,6 +254,7 @@ export function EpisodeEditor() {
           characters={loaded.characters}
           backgrounds={backgroundMap}
           subtitleStyle={loaded.series.subtitleStyle}
+          ttsModel={loaded.ttsModel}
           readOnly={readOnly}
           generatingAudio={generatingAll}
           onGenerateAudio={generateAll}

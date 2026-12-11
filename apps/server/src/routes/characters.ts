@@ -96,6 +96,6 @@ export function characterRoutes(app: FastifyInstance, ctx: AppContext) {
       audioDir: ctx.audioDir,
       fetchImpl: ctx.fetchImpl,
     });
-    return { file: result.audio!.file };
+    return { file: result.audio!.file, fallback: result.audio!.fallback };
   });
 }

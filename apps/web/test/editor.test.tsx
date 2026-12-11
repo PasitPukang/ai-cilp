@@ -74,6 +74,7 @@ function mockApi(episode: Episode, seriesCharacterIds = ['ph-a', 'ph-b']) {
     }
     if (url === '/api/characters') return json(PLACEHOLDER_CHARACTERS);
     if (url === '/api/backgrounds') return json([PLACEHOLDER_BACKGROUND]);
+    if (url === '/api/settings') return json({ ttsModel: 'tts-custom-model' });
     if (url === '/api/render-queue') return json([]);
     return json({ message: 'ไม่พบ' }, 404);
   }));
@@ -97,6 +98,25 @@ beforeEach(() => vi.useFakeTimers({ shouldAdvanceTime: true }));
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe('EpisodeEditor gemini freshness', () => {
+  it('a Gemini line hashed with the settings model is fresh (not เสียงเก่า, preview keeps audio)', async () => {
+    const gv = { provider: 'gemini' as const, voiceName: 'Kore', stylePrompt: '' };
+    const episode = makeEpisode();
+    const line = episode.script.shots[0].lines[0];
+    line.audio = { file: 'g.wav', durationMs: 900, mouth: [0, 1], hash: audioHash(line, gv, 'tts-custom-model'), provider: 'gemini', fallback: false };
+    mockApi(episode);
+    const base = fetch as unknown as (u: string, i?: RequestInit) => Promise<Response>;
+    vi.stubGlobal('fetch', vi.fn(async (u: string, i?: RequestInit) =>
+      u === '/api/characters' ? json(PLACEHOLDER_CHARACTERS.map((c) => (c.id === 'ph-a' ? { ...c, voice: gv } : c))) : base(u, i)));
+    renderEditor();
+    await screen.findByLabelText('บทพูด');
+    expect(screen.queryByText('เสียงเก่า')).not.toBeInTheDocument();
+    // the preview kept the audio: it does not fall back to estimated mouth movement
+    await screen.findByTestId('player');
+    expect(screen.queryByText(/ยังไม่มีเสียงจริง/)).not.toBeInTheDocument();
+  });
 });
 
 describe('EpisodeEditor', () => {

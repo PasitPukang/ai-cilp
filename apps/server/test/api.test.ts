@@ -407,7 +407,7 @@ describe('characters', () => {
     const voice = { provider: 'azure', voiceName: 'th-TH-AcharaNeural', pitchPct: 10, ratePct: -5 };
     const res = await app.inject({ method: 'POST', url: '/api/characters/ph-a/voice-test', payload: { text: 'ทดสอบเสียง', voice } });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ file: 'vt.wav' });
+    expect(res.json()).toEqual({ file: 'vt.wav', fallback: false });
     expect(ensureLineAudio.mock.calls[0][0]).toMatchObject({ id: 'voice-test', text: 'ทดสอบเสียง' });
     expect(ensureLineAudio.mock.calls[0][1]).toEqual(voice);
 
