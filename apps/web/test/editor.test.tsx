@@ -76,6 +76,7 @@ function mockApi(episode: Episode, seriesCharacterIds = ['ph-a', 'ph-b']) {
     if (url === '/api/backgrounds') return json([PLACEHOLDER_BACKGROUND]);
     if (url === '/api/settings') return json({ ttsModel: 'tts-custom-model' });
     if (url === '/api/render-queue') return json([]);
+    if (url === '/api/episodes/e1/missing-images') return json([]);
     return json({ message: 'ไม่พบ' }, 404);
   }));
   return calls;

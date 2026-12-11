@@ -7,7 +7,7 @@ import { Modal } from '../components/Modal';
 import { PastePrompt } from '../components/PastePrompt';
 import { ImagePromptCard } from '../components/ImagePromptCard';
 import { BackgroundThumb } from '../components/Thumbs';
-import { IMAGE_ACCEPT, checkImageFile } from '../imageFile';
+import { BACKGROUND_IMAGE_RULES, checkImageFile } from '../imageFile';
 import { useToast } from '../toast';
 
 const splitTags = (raw: string) =>
@@ -167,7 +167,7 @@ function UploadBackgroundForm({ onClose, onCreated }: FormProps) {
 
   function pick(f: File | undefined) {
     setFile(f ?? null);
-    setFileError(f ? checkImageFile(f) : null);
+    setFileError(f ? checkImageFile(f, BACKGROUND_IMAGE_RULES) : null);
   }
 
   async function upload() {
@@ -193,9 +193,9 @@ function UploadBackgroundForm({ onClose, onCreated }: FormProps) {
     <Modal title="อัปโหลดรูปฉาก" onClose={() => !busy && onClose()}>
       <NameAndTags name={name} tags={tags} setName={setName} setTags={setTags} />
       <div className="field">
-        <label htmlFor={fileId}>ไฟล์รูป (PNG/JPG)</label>
-        <FilePicker id={fileId} accept={IMAGE_ACCEPT} buttonText="เลือกรูป…" fileName={file?.name} disabled={busy} onPick={pick} />
-        {fileError ? <p className="error-text">{fileError}</p> : <p className="hint">แนวตั้ง 9:16 ดีที่สุด ไม่เกิน 15MB</p>}
+        <label htmlFor={fileId}>ไฟล์รูป (PNG/JPG/WebP)</label>
+        <FilePicker id={fileId} accept={BACKGROUND_IMAGE_RULES.accept} buttonText="เลือกรูป…" fileName={file?.name} disabled={busy} onPick={pick} />
+        {fileError ? <p className="error-text">{fileError}</p> : <p className="hint">แนวตั้ง 9:16 ดีที่สุด ไม่เกิน 20MB</p>}
       </div>
       <div className="row end">
         <Button variant="ghost" disabled={busy} onClick={onClose}>

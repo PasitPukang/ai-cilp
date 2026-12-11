@@ -25,7 +25,7 @@ type Props = {
   episode: Episode;
   readOnly: boolean;
   /** Backgrounds the episode uses that still have no image; rendering is blocked while > 0. */
-  missingCount?: number;
+  missingCount?: number | null;
   /** Saves pending edits; false = do not render. */
   beforeRender: () => Promise<boolean>;
   /** A watched render ended (done or failed): reload the episode. */
@@ -114,8 +114,8 @@ export function RenderPanel({ episode, readOnly, missingCount = 0, beforeRender,
 
   return (
     <section className="card render-panel" aria-label="เรนเดอร์">
-      <Button variant="primary" className="btn-block" loading={starting} disabled={readOnly || watching || missingCount > 0} onClick={startRender}>
-        {missingCount > 0 ? `ยังขาดภาพ ${missingCount} รูป` : 'เรนเดอร์คลิป →'}
+      <Button variant="primary" className="btn-block" loading={starting} disabled={readOnly || watching || missingCount === null || missingCount > 0} onClick={startRender}>
+        {missingCount === null ? 'กำลังตรวจภาพ…' : missingCount > 0 ? `ยังขาดภาพ ${missingCount} รูป` : 'เรนเดอร์คลิป →'}
       </Button>
       {watching && (
         <div className="render-progress" role="status">

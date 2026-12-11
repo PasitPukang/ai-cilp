@@ -9,7 +9,7 @@ import { Characters } from '../src/pages/Characters';
 import { Backgrounds } from '../src/pages/Backgrounds';
 import { Series } from '../src/pages/Series';
 import { buildRigSampleScript } from '../src/rigSample';
-import { checkImageFile } from '../src/imageFile';
+import { BACKGROUND_IMAGE_RULES, checkImageFile } from '../src/imageFile';
 
 // The real player needs a browser layout engine; the pages only hand it props.
 vi.mock('@remotion/player', () => ({
@@ -72,6 +72,22 @@ describe('buildRigSampleScript', () => {
     );
     expect(states.slice(EXPRESSIONS.length).map((s) => s.action)).toEqual([...ACTIONS]);
     expect(shot.lines[0].text).toBe('ปกติ');
+  });
+});
+
+describe('checkImageFile for backgrounds', () => {
+  it('accepts WebP and files up to 20 MB, with Thai messages', () => {
+    const r = BACKGROUND_IMAGE_RULES;
+    expect(checkImageFile(new File(['x'], 'a.webp', { type: 'image/webp' }), r)).toBeNull();
+    const mid = new File(['x'], 'a.png', { type: 'image/png' });
+    Object.defineProperty(mid, 'size', { value: 18 * 1024 * 1024 });
+    expect(checkImageFile(mid, r)).toBeNull();
+    const big = new File(['x'], 'a.png', { type: 'image/png' });
+    Object.defineProperty(big, 'size', { value: 21 * 1024 * 1024 });
+    expect(checkImageFile(big, r)).toBe('ไฟล์ใหญ่เกิน 20MB');
+    expect(checkImageFile(new File(['x'], 'a.gif', { type: 'image/gif' }), r)).toBe('รองรับเฉพาะไฟล์ PNG, JPG หรือ WebP');
+    // characters keep their own rules
+    expect(checkImageFile(new File(['x'], 'a.webp', { type: 'image/webp' }))).toBe('รองรับเฉพาะไฟล์ PNG หรือ JPG');
   });
 });
 
@@ -202,8 +218,8 @@ describe('Backgrounds', () => {
     await user.click(await screen.findByRole('button', { name: 'อัปโหลดรูปฉาก' }));
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText('ชื่อฉาก'), 'ห้องนอน');
-    await user.upload(within(dialog).getByLabelText('ไฟล์รูป (PNG/JPG)'), new File(['x'], 'a.gif', { type: 'image/gif' }));
-    expect(within(dialog).getByText('รองรับเฉพาะไฟล์ PNG หรือ JPG')).toBeInTheDocument();
+    await user.upload(within(dialog).getByLabelText('ไฟล์รูป (PNG/JPG/WebP)'), new File(['x'], 'a.gif', { type: 'image/gif' }));
+    expect(within(dialog).getByText('รองรับเฉพาะไฟล์ PNG, JPG หรือ WebP')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'อัปโหลด' })).toBeDisabled();
     expect(calls.some((c) => c.url === '/api/backgrounds/upload')).toBe(false);
   });
@@ -219,7 +235,7 @@ describe('Backgrounds', () => {
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText('ชื่อฉาก'), 'ห้องนอน');
     await user.type(within(dialog).getByLabelText('แท็ก (คั่นด้วยจุลภาค)'), 'บ้าน, กลางคืน');
-    await user.upload(within(dialog).getByLabelText('ไฟล์รูป (PNG/JPG)'), new File(['x'], 'room.png', { type: 'image/png' }));
+    await user.upload(within(dialog).getByLabelText('ไฟล์รูป (PNG/JPG/WebP)'), new File(['x'], 'room.png', { type: 'image/png' }));
     await user.click(within(dialog).getByRole('button', { name: 'อัปโหลด' }));
 
     await screen.findByText('ห้องนอน');

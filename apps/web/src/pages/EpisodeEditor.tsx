@@ -41,7 +41,7 @@ export function EpisodeEditor() {
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [rewriting, setRewriting] = useState(false);
   const [generatingAll, setGeneratingAll] = useState(false);
-  const [missing, setMissing] = useState<Background[]>([]);
+  const [missing, setMissing] = useState<Background[] | null>(null);
   const paste = usePasteFlow<Episode>();
 
   const rendering = episode?.status === 'rendering';
@@ -120,10 +120,10 @@ export function EpisodeEditor() {
   const refreshMissing = useCallback(async () => {
     try {
       setMissing(await api.get<Background[]>(`/api/episodes/${id}/missing-images`));
-    } catch {
-      setMissing([]);
+    } catch (e) {
+      notify('error', errorMessage(e));
     }
-  }, [id]);
+  }, [id, notify]);
   // Re-check whenever the server's copy of the episode changes (load, autosave, rewrite).
   const updatedAt = episode?.updatedAt;
   useEffect(() => {
@@ -247,7 +247,7 @@ export function EpisodeEditor() {
           </p>
         </header>
 
-        <MissingImages missing={missing} onUploaded={() => void imageUploaded()} />
+        <MissingImages missing={missing ?? []} disabled={readOnly} onUploaded={() => void imageUploaded()} />
 
         {script.shots.map((shot, i) => (
           <ShotCard
@@ -287,7 +287,7 @@ export function EpisodeEditor() {
           generatingAudio={generatingAll}
           onGenerateAudio={generateAll}
         />
-        <RenderPanel episode={episode} readOnly={readOnly} missingCount={missing.length} beforeRender={autosave.flush} onFinished={reloadEpisode} onRendering={markRendering} />
+        <RenderPanel episode={episode} readOnly={readOnly} missingCount={missing ? missing.length : null} beforeRender={autosave.flush} onFinished={reloadEpisode} onRendering={markRendering} />
       </aside>
 
       {confirm?.kind === 'rewrite' && (

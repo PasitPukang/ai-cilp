@@ -17,12 +17,14 @@ type Props = {
 
 const escapeXml = (t: string) => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
+const truncate = (t: string, max = 24) => (Array.from(t).length > max ? `${Array.from(t).slice(0, max).join('')}…` : t);
+
 /** A waiting background has no image yet: show a flat grey frame with its name in the middle. */
 function withPlaceholders(backgrounds: Record<string, Background>): Record<string, Background> {
   return Object.fromEntries(
     Object.entries(backgrounds).map(([id, b]) => {
       if (b.status !== 'waiting') return [id, b];
-      const far = `<rect width="1300" height="1920" fill="#9a9a9a"/><text x="650" y="960" text-anchor="middle" dominant-baseline="middle" font-size="80" fill="#ffffff">${escapeXml(b.name)}</text>`;
+      const far = `<rect width="1300" height="1920" fill="#9a9a9a"/><text x="650" y="960" text-anchor="middle" dominant-baseline="middle" font-size="80" fill="#ffffff">${escapeXml(truncate(b.name))}</text>`;
       return [id, { ...b, kind: 'svg' as const, layers: { far, mid: '', near: '' } }];
     }),
   );

@@ -3,20 +3,20 @@ import type { Background } from '@clip/core';
 import { api, errorMessage } from '../api';
 import { copyText } from '../clipboard';
 import { useToast } from '../toast';
+import { BACKGROUND_IMAGE_RULES, checkImageFile } from '../imageFile';
 import { Button } from './Button';
 import { FilePicker } from './FilePicker';
 
-// The server validates type, size and resolution (PNG/JPG/WebP, up to 20 MB) and answers in Thai.
-const ACCEPT = 'image/png,image/jpeg,image/webp';
 
-type Props = { background: Background; onUploaded: (b: Background) => void };
+type Props = { background: Background; onUploaded: (b: Background) => void; disabled?: boolean };
 
 /** Prompt to copy into the Gemini app, plus the place to drop the generated image back. */
-export function ImagePromptCard({ background, onUploaded }: Props) {
+export function ImagePromptCard({ background, onUploaded, disabled }: Props) {
   const notify = useToast();
   const fileId = useId();
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
+  const [fileError, setFileError] = useState<string | null>(null);
 
   async function copy() {
     if (await copyText(background.prompt)) notify('success', 'คัดลอกแล้ว นำไปวางในแอป Gemini');
@@ -24,7 +24,10 @@ export function ImagePromptCard({ background, onUploaded }: Props) {
   }
 
   async function upload(file: File | undefined) {
-    if (!file) return;
+    if (!file || disabled) return;
+    const problem = checkImageFile(file, BACKGROUND_IMAGE_RULES);
+    setFileError(problem);
+    if (problem) return;
     const form = new FormData();
     form.set('file', file);
     setBusy(true);
@@ -57,7 +60,8 @@ export function ImagePromptCard({ background, onUploaded }: Props) {
       <textarea readOnly rows={4} aria-label={`prompt ของ ${background.name}`} value={background.prompt} onFocus={(e) => e.currentTarget.select()} />
       <Button onClick={() => void copy()}>📋 คัดลอก prompt</Button>
       <p className="hint">สร้างภาพในแอป Gemini แล้วดาวน์โหลดมาวางที่นี่</p>
-      <FilePicker id={fileId} accept={ACCEPT} buttonText="เลือกรูป…" disabled={busy} onPick={(f) => void upload(f)} />
+      <FilePicker id={fileId} accept={BACKGROUND_IMAGE_RULES.accept} buttonText="เลือกรูป…" disabled={busy || disabled} onPick={(f) => void upload(f)} />
+      {fileError && <p className="error-text">{fileError}</p>}
     </div>
   );
 }
