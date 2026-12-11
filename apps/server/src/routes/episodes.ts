@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { makeScriptSchema, type Episode, type EpisodeStatus, type Line, type Script } from '@clip/core';
 import { NotFoundError } from '../db/repos';
-import { mergeAudio } from '../services/audioService';
+import { mergeAudio, resolveSpeakerVoice } from '../services/audioService';
 import { EpisodeRenderingError, RENDERING_MESSAGE } from '../services/episodeErrors';
 import type { AppContext } from './context';
 
@@ -103,10 +103,10 @@ export function episodeRoutes(app: FastifyInstance, ctx: AppContext) {
     const shot = episode.script.shots.find((s) => s.lines.some((l) => l.id === req.params.lineId));
     const line = shot?.lines.find((l) => l.id === req.params.lineId);
     if (!shot || !line) throw new NotFoundError('ไม่พบบทพูดนี้');
-    const speaker = repos.characters.get(line.speakerId);
-    if (!speaker) throw new NotFoundError('ไม่พบตัวละครผู้พูด');
+    const series = repos.series.get(episode.seriesId);
+    if (!series) throw new NotFoundError('ไม่พบซีรีส์');
 
-    const updated = await ctx.services.ensureLineAudio(line, speaker.voice, audioDeps());
+    const updated = await ctx.services.ensureLineAudio(line, resolveSpeakerVoice(line, series, repos), audioDeps());
     // Re-read: synthesis is slow and the episode may have been edited or queued meanwhile.
     const latest = getEditableEpisode(episode.id);
     repos.episodes.update(episode.id, { script: mergeAudio(latest.script, new Map([[updated.id, updated]])) });
@@ -116,11 +116,11 @@ export function episodeRoutes(app: FastifyInstance, ctx: AppContext) {
   app.post<IdParams>('/episodes/:id/audio', async (req) => {
     const episode = getEditableEpisode(req.params.id);
     const synthesized = new Map<string, Line>();
+    const series = repos.series.get(episode.seriesId);
+    if (!series) throw new NotFoundError('ไม่พบซีรีส์');
     for (const shot of episode.script.shots) {
       for (const line of shot.lines) {
-        const speaker = repos.characters.get(line.speakerId);
-        if (!speaker) throw new NotFoundError('ไม่พบตัวละครผู้พูด');
-        synthesized.set(line.id, await ctx.services.ensureLineAudio(line, speaker.voice, audioDeps()));
+        synthesized.set(line.id, await ctx.services.ensureLineAudio(line, resolveSpeakerVoice(line, series, repos), audioDeps()));
       }
     }
     const latest = getEditableEpisode(episode.id);

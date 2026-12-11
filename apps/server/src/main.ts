@@ -2,6 +2,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app';
 import { DATA_DIR, PORT, paths } from './config';
+import { backupBeforeV2 } from './db/backup';
 import { openDb } from './db/db';
 import { createRepos } from './db/repos';
 import { createRenderQueue } from './render/queue';
@@ -11,7 +12,7 @@ const HOST = '127.0.0.1';
 const WEB_DIST_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'web', 'dist');
 
 const db = openDb(paths.db);
-const repos = createRepos(db);
+const repos = createRepos(db, { beforeFirstV2Write: (r) => backupBeforeV2(DATA_DIR, r) });
 seed(repos);
 
 const queue = createRenderQueue({

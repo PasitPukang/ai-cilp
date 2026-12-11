@@ -1,7 +1,9 @@
 import { VoiceError } from './azure';
 
 /** Wrap raw 16-bit little-endian PCM in a RIFF/WAVE container. */
-export function pcmToWav(pcm: Buffer, sampleRate: number, channels = 1): Buffer {
+export function pcmToWav(input: Buffer, sampleRate: number, channels = 1): Buffer {
+  // A truncated response can end mid-sample; drop the stray byte so the data chunk stays aligned.
+  const pcm = input.length % 2 ? input.subarray(0, input.length - 1) : input;
   const blockAlign = channels * 2;
   const header = Buffer.alloc(44);
   header.write('RIFF', 0, 'latin1');

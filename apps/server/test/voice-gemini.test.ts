@@ -139,3 +139,30 @@ describe('listGeminiVoices', () => {
     expect(await listGeminiVoices('k', fetchImpl)).toEqual(GEMINI_FALLBACK_VOICES);
   });
 });
+
+describe('round A review fixes', () => {
+  it('passes an AbortSignal timeout and maps a timeout to Thai VoiceError', async () => {
+    let signal: AbortSignal | undefined;
+    const fetchImpl = (async (_u: string, init: RequestInit) => {
+      signal = init.signal as AbortSignal;
+      throw new DOMException('timed out', 'TimeoutError');
+    }) as unknown as typeof fetch;
+    await expect(synthesizeGemini({ ...base, fetchImpl })).rejects.toThrow('ติดต่อ Gemini ไม่ได้');
+    expect(signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('treats audio/x-wav and audio/WAV as wav', async () => {
+    const wavBytes = pcmToWav(pcmOf(100), 24000);
+    for (const mime of ['audio/x-wav', 'audio/WAV']) {
+      const { fetchImpl } = capture(() => audioResponse(wavBytes, mime));
+      expect((await synthesizeGemini({ ...base, fetchImpl })).equals(wavBytes)).toBe(true);
+    }
+  });
+
+  it('trims odd-length pcm to an even byte count', () => {
+    const wav = pcmToWav(Buffer.alloc(101), 24000);
+    expect(wav.length).toBe(44 + 100);
+    expect(wav.readUInt32LE(40)).toBe(100);
+    expect(wav.readUInt32LE(4)).toBe(36 + 100);
+  });
+});

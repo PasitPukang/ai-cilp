@@ -45,6 +45,8 @@ export interface RenderJob {
 export interface ReposOptions {
   /** Injectable clock for tests. */
   now?: () => Date;
+  /** Runs before the first v2-shaped write (series/characters/backgrounds/episodes). */
+  beforeFirstV2Write?: (repos: { db: Db; settings: { get(): Settings; update(p: Partial<Settings>): Settings } }) => void;
 }
 
 const newId = () => crypto.randomUUID();
@@ -129,13 +131,24 @@ export function createRepos(db: Db, opts: ReposOptions = {}) {
     },
   };
 
+  // Backs the database up once, before the first write of a v2-shaped row (spec 9.14).
+  const guardV2 = () => {
+    if (opts.beforeFirstV2Write && readSettings().schemaVersion < 2) opts.beforeFirstV2Write({ db, settings });
+  };
+
   // ---- series / characters / backgrounds ----
   const seriesRepo = jsonRepo<Series, z.input<typeof SeriesSchema>>(db, 'series', SeriesSchema);
   const series = {
     list: seriesRepo.list,
     get: seriesRepo.get,
-    create: (input: Omit<z.input<typeof SeriesSchema>, 'id'>) => seriesRepo.insert({ ...input, id: newId() }),
-    update: (id: string, patch: Partial<Omit<z.input<typeof SeriesSchema>, 'id'>>) => seriesRepo.patch(id, patch),
+    create: (input: Omit<z.input<typeof SeriesSchema>, 'id'>) => {
+      guardV2();
+      return seriesRepo.insert({ ...input, id: newId() });
+    },
+    update: (id: string, patch: Partial<Omit<z.input<typeof SeriesSchema>, 'id'>>) => {
+      guardV2();
+      return seriesRepo.patch(id, patch);
+    },
   };
 
   const characterRepo = jsonRepo<Character>(db, 'characters', CharacterSchema);
@@ -143,12 +156,15 @@ export function createRepos(db: Db, opts: ReposOptions = {}) {
     list: characterRepo.list,
     get: characterRepo.get,
     /** `id` is only passed for seeded placeholders (ph-a, ph-b); normally a uuid is generated. */
-    create: (input: Omit<Character, 'id' | 'createdAt'>, id: string = newId()) =>
-      characterRepo.insert({ ...input, id, createdAt: stamp() }),
+    create: (input: Omit<Character, 'id' | 'createdAt'>, id: string = newId()) => {
+      guardV2();
+      return characterRepo.insert({ ...input, id, createdAt: stamp() });
+    },
     update(id: string, patch: Partial<Omit<Character, 'id' | 'createdAt'>>): Character {
       const stored = characterRepo.get(id);
       if (!stored) throw new NotFoundError();
       if (stored.locked && 'rig' in patch) throw new LockedError();
+      guardV2();
       return characterRepo.patch(id, patch);
     },
   };
@@ -158,8 +174,14 @@ export function createRepos(db: Db, opts: ReposOptions = {}) {
     list: backgroundRepo.list,
     get: backgroundRepo.get,
     /** `id` is only passed for the seeded placeholder (ph-bg); normally a uuid is generated. */
-    create: (input: Omit<z.input<typeof BackgroundSchema>, 'id'>, id: string = newId()) => backgroundRepo.insert({ ...input, id }),
-    update: (id: string, patch: Partial<Omit<z.input<typeof BackgroundSchema>, 'id'>>) => backgroundRepo.patch(id, patch),
+    create: (input: Omit<z.input<typeof BackgroundSchema>, 'id'>, id: string = newId()) => {
+      guardV2();
+      return backgroundRepo.insert({ ...input, id });
+    },
+    update: (id: string, patch: Partial<Omit<z.input<typeof BackgroundSchema>, 'id'>>) => {
+      guardV2();
+      return backgroundRepo.patch(id, patch);
+    },
   };
 
   // ---- episodes ----
@@ -198,6 +220,7 @@ export function createRepos(db: Db, opts: ReposOptions = {}) {
     },
     get: getEpisode,
     create(input: { seriesId: string; idea: string; script: Script; status: EpisodeStatus }): Episode {
+      guardV2();
       return db.transaction(() => {
         const max = db
           .prepare(`SELECT COALESCE(MAX(number), 0) AS n FROM episodes WHERE series_id = ?`)
@@ -223,6 +246,7 @@ export function createRepos(db: Db, opts: ReposOptions = {}) {
     ): Episode {
       const stored = getEpisode(id);
       if (!stored) throw new NotFoundError();
+      guardV2();
       const next = EpisodeSchema.parse({ ...stored, ...patch, updatedAt: stamp() });
       saveEpisode(next);
       return next;
@@ -287,7 +311,7 @@ export function createRepos(db: Db, opts: ReposOptions = {}) {
     },
   };
 
-  return { settings, series, characters, backgrounds, episodes, renderJobs };
+  return { db, settings, series, characters, backgrounds, episodes, renderJobs };
 }
 
 export type Repos = ReturnType<typeof createRepos>;

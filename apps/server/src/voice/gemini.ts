@@ -42,6 +42,7 @@ export async function synthesizeGemini(input: {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': input.key },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(60_000),
     });
   } catch {
     throw new VoiceError('ติดต่อ Gemini ไม่ได้');
@@ -65,7 +66,7 @@ export async function synthesizeGemini(input: {
 
   const bytes = Buffer.from(audio.data, 'base64');
   const mime = audio.mimeType ?? '';
-  if (mime.startsWith('audio/wav')) return bytes;
+  if (/^audio\/(x-)?wav/i.test(mime)) return bytes;
   return pcmToWav(bytes, parseL16Rate(mime));
 }
 

@@ -23,6 +23,7 @@ import { fileRoutes } from './routes/files';
 import { renderRoutes } from './routes/render';
 import { seriesRoutes } from './routes/series';
 import { settingsRoutes } from './routes/settings';
+import { voiceRoutes } from './routes/voices';
 import { UploadError } from './services/uploadError';
 import { SvgRejectedError } from './svg/sanitize';
 import { VoiceError } from './voice/azure';
@@ -188,6 +189,7 @@ export function buildApp(deps: AppDeps): FastifyInstance {
   app.register(
     async (api) => {
       settingsRoutes(api, ctx);
+      voiceRoutes(api, ctx);
       seriesRoutes(api, ctx);
       characterRoutes(api, ctx);
       backgroundRoutes(api, ctx);
